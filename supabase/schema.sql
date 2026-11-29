@@ -400,3 +400,179 @@ begin
       foreign key (manager_player_id) references public.players(id) on delete set null;
   end if;
 end $$;
+
+-- ============================================================
+-- Events (final-year party etc.) and paid registrations
+-- Kept separate from tournaments: no teams, fixtures or standings.
+-- ============================================================
+
+create table if not exists public.events (
+  id                     uuid primary key default gen_random_uuid(),
+  slug                   text not null unique,
+  name                   text not null,
+  description            text,
+  venue                  text,
+  starts_at              timestamptz,
+  registration_closes_at timestamptz,
+  status                 text not null default 'draft'
+                           check (status in ('draft','live','done')),
+  capacity               integer check (capacity is null or capacity >= 1),
+  price                  integer not null default 0 check (price >= 0),
+  bank_name              text,
+  account_name           text,
+  account_number         text,
+  payment_note           text,
+  created_at             timestamptz not null default now()
+);
+
+create table if not exists public.people (
+  id         uuid primary key default gen_random_uuid(),
+  full_name  text not null,
+  phone      text not null unique,
+  email      text,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists people_email_lower_idx
+  on public.people (lower(btrim(email))) where email is not null;
+create index if not exists people_full_name_lower_idx
+  on public.people (lower(btrim(full_name)));
+
+create table if not exists public.event_registrations (
+  id             uuid primary key default gen_random_uuid(),
+  event_id       uuid not null references public.events(id) on delete cascade,
+  person_id      uuid not null references public.people(id) on delete cascade,
+  guest_count    integer not null default 1 check (guest_count between 1 and 20),
+  note           text,
+  payment_status text not null default 'unverified'
+                   check (payment_status in ('unverified','verified','rejected')),
+  receipt_path   text not null,
+  receipt_type   text not null,
+  verified_at    timestamptz,
+  created_at     timestamptz not null default now(),
+  unique (event_id, person_id)
+);
+create index if not exists event_registrations_event_idx
+  on public.event_registrations(event_id);
+create index if not exists event_registrations_person_idx
+  on public.event_registrations(person_id);
+
+-- Re-assert enum checks on databases created before this migration was added.
+do $$
+begin
+  alter table public.events drop constraint if exists events_status_check;
+  alter table public.events add constraint events_status_check
+    check (status in ('draft','live','done'));
+
+  alter table public.events drop constraint if exists events_capacity_check;
+  alter table public.events add constraint events_capacity_check
+    check (capacity is null or capacity >= 1);
+
+  alter table public.events drop constraint if exists events_price_check;
+  alter table public.events add constraint events_price_check
+    check (price >= 0);
+
+  alter table public.event_registrations drop constraint if exists event_registrations_payment_status_check;
+  alter table public.event_registrations add constraint event_registrations_payment_status_check
+    check (payment_status in ('unverified','verified','rejected'));
+
+  alter table public.event_registrations drop constraint if exists event_registrations_guest_count_check;
+  alter table public.event_registrations add constraint event_registrations_guest_count_check
+    check (guest_count between 1 and 20);
+exception
+  when duplicate_object then null;
+end $$;
+
+alter table public.events               enable row level security;
+alter table public.people               enable row level security;
+alter table public.event_registrations  enable row level security;
+-- No public SELECT policies: phone numbers, receipts and payment state are
+-- organiser-only. The app reads through its server-side Postgres connection.
+
+-- Private bucket for bank-transfer receipts. Uploads and signed URLs are made
+-- by the server with the service role; browser roles cannot write into it.
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values (
+    'event-receipts',
+    'event-receipts',
+    false,
+    5242880,
+    array['image/jpeg','image/png','image/webp','application/pdf']
+  )
+  on conflict (id) do update
+    set public = false,
+        file_size_limit = excluded.file_size_limit,
+        allowed_mime_types = excluded.allowed_mime_types;
+exception
+  when insufficient_privilege then null;
+end $$;
+
+do $$
+begin
+  drop policy if exists "block public receipt object insert" on storage.objects;
+  create policy "block public receipt object insert"
+    on storage.objects as restrictive for insert to anon, authenticated
+    with check (bucket_id <> 'event-receipts');
+
+  drop policy if exists "block public receipt object update" on storage.objects;
+  create policy "block public receipt object update"
+    on storage.objects as restrictive for update to anon, authenticated
+    using (bucket_id <> 'event-receipts')
+    with check (bucket_id <> 'event-receipts');
+
+  drop policy if exists "block public receipt object delete" on storage.objects;
+  create policy "block public receipt object delete"
+    on storage.objects as restrictive for delete to anon, authenticated
+    using (bucket_id <> 'event-receipts');
+exception
+  when undefined_table or insufficient_privilege then null;
+end $$;
+
+-- ---------- event photo gallery (public images, server-only writes) ----------
+create table if not exists public.event_photos (
+  id         uuid primary key default gen_random_uuid(),
+  event_id   uuid not null references public.events(id) on delete cascade,
+  url        text not null,
+  caption    text,
+  width      integer,
+  height     integer,
+  created_at timestamptz not null default now()
+);
+create index if not exists event_photos_event_idx on public.event_photos(event_id);
+alter table public.event_photos enable row level security;
+-- No public SELECT policy: the gallery is assembled by the server, like the
+-- tournament album. The bucket itself is public so images can render.
+
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values (
+    'event-photos',
+    'event-photos',
+    true,
+    5242880,
+    array['image/jpeg','image/png','image/webp']
+  )
+  on conflict (id) do update
+    set file_size_limit = excluded.file_size_limit,
+        allowed_mime_types = excluded.allowed_mime_types;
+
+  drop policy if exists "block public event photo object insert" on storage.objects;
+  create policy "block public event photo object insert"
+    on storage.objects as restrictive for insert to anon, authenticated
+    with check (bucket_id <> 'event-photos');
+
+  drop policy if exists "block public event photo object update" on storage.objects;
+  create policy "block public event photo object update"
+    on storage.objects as restrictive for update to anon, authenticated
+    using (bucket_id <> 'event-photos')
+    with check (bucket_id <> 'event-photos');
+
+  drop policy if exists "block public event photo object delete" on storage.objects;
+  create policy "block public event photo object delete"
+    on storage.objects as restrictive for delete to anon, authenticated
+    using (bucket_id <> 'event-photos');
+exception
+  when undefined_table or insufficient_privilege then null;
+end $$;

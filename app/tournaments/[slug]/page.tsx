@@ -122,6 +122,9 @@ export default async function TournamentPage({
   );
 
   const champion = tournament.winnerTeamId ? teamMap.get(tournament.winnerTeamId) : null;
+  // A completed cup stays public for its results and album, but must not keep
+  // an entry point to a form the server would reject anyway.
+  const registrationOpen = tournament.status === "live";
   const assigned = roster.filter((p) => p.teamId).length;
   const goldenBoot = groupTopScorers(stats.scorers)[0] ?? [];
   // Awards only make sense after a result; otherwise every team ties on zero.
@@ -207,9 +210,18 @@ export default async function TournamentPage({
           ) : null}
 
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <Link href={`/join/${tournament.slug}`} className={buttonVariants()}>
-              Register to play
-            </Link>
+            {registrationOpen ? (
+              <Link href={`/join/${tournament.slug}`} className={buttonVariants()}>
+                Register to play
+              </Link>
+            ) : (
+              <span
+                aria-disabled="true"
+                className={`${buttonVariants({ variant: "secondary" })} opacity-50`}
+              >
+                Registration closed
+              </span>
+            )}
             <a href="#fixtures" className={buttonVariants({ variant: "secondary" })}>
               Fixtures
             </a>

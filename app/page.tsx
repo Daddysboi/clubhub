@@ -114,9 +114,15 @@ export default async function HomePage() {
             <Link href={`/tournaments/${featured.slug}`} className="block">
               <Button block>View competition</Button>
             </Link>
-            <Link href={`/join/${featured.slug}`} className="block">
-              <Button block variant="secondary">Register to play</Button>
-            </Link>
+            {featuredLive ? (
+              <Link href={`/join/${featured.slug}`} className="block">
+                <Button block variant="secondary">Register to play</Button>
+              </Link>
+            ) : (
+              <Button block variant="secondary" disabled>
+                Registration closed
+              </Button>
+            )}
           </div>
         </div>
 

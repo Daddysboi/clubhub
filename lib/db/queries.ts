@@ -3,10 +3,14 @@ import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "./index";
 import {
+  communityEvents,
+  eventPhotos,
+  eventRegistrations,
   matchEvents,
   matches,
   memoryComments,
   memoryLikes,
+  people,
   players,
   teamPlayers,
   teams,
@@ -35,6 +39,98 @@ export async function listTournaments() {
     .select()
     .from(tournaments)
     .orderBy(desc(tournaments.createdAt));
+}
+
+// ---------------- events & registrations ----------------
+
+export async function listEvents() {
+  return db
+    .select()
+    .from(communityEvents)
+    .orderBy(desc(communityEvents.startsAt), desc(communityEvents.createdAt));
+}
+
+/** Admin view: every event with the number of tickets taken so far. */
+export async function listEventsWithCounts() {
+  const rows = await db
+    .select({
+      event: communityEvents,
+      ticketCount: sql<number>`coalesce(sum(${eventRegistrations.guestCount}), 0)::int`,
+    })
+    .from(communityEvents)
+    .leftJoin(eventRegistrations, eq(eventRegistrations.eventId, communityEvents.id))
+    .groupBy(communityEvents.id)
+    .orderBy(desc(communityEvents.startsAt), desc(communityEvents.createdAt));
+  return rows.map(({ event, ticketCount }) => ({ ...event, ticketCount: Number(ticketCount) }));
+}
+
+export async function getEventBySlug(slug: string) {
+  const rows = await db
+    .select()
+    .from(communityEvents)
+    .where(eq(communityEvents.slug, slug))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getEventById(id: string) {
+  if (!isUuid(id)) return null;
+  const rows = await db
+    .select()
+    .from(communityEvents)
+    .where(eq(communityEvents.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Counts people and guests, so capacity means tickets rather than submissions. */
+export async function eventTicketCount(eventId: string) {
+  const rows = await db
+    .select({ value: sql<number>`coalesce(sum(${eventRegistrations.guestCount}), 0)::int` })
+    .from(eventRegistrations)
+    .where(eq(eventRegistrations.eventId, eventId));
+  return Number(rows[0]?.value ?? 0);
+}
+
+export async function findPersonByPhone(phone: string) {
+  const rows = await db.select().from(people).where(eq(people.phone, phone)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function findEventRegistration(eventId: string, personId: string) {
+  const rows = await db
+    .select({ id: eventRegistrations.id })
+    .from(eventRegistrations)
+    .where(
+      and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.personId, personId)),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Organiser-only view: contact details and payment state are joined in server-side. */
+export async function listEventRegistrations(eventId: string) {
+  return db
+    .select({
+      registration: eventRegistrations,
+      person: {
+        id: people.id,
+        fullName: people.fullName,
+        phone: people.phone,
+      },
+    })
+    .from(eventRegistrations)
+    .innerJoin(people, eq(eventRegistrations.personId, people.id))
+    .where(eq(eventRegistrations.eventId, eventId))
+    .orderBy(desc(eventRegistrations.createdAt));
+}
+
+export async function getEventPhotos(eventId: string) {
+  return db
+    .select()
+    .from(eventPhotos)
+    .where(eq(eventPhotos.eventId, eventId))
+    .orderBy(desc(eventPhotos.createdAt));
 }
 
 export async function getTournamentBySlug(slug: string) {

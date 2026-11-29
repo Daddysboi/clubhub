@@ -26,6 +26,8 @@ export const STORAGE_BUCKETS = {
   matches: "match-photos",
   tournaments: "tournament-banners",
   memories: "tournament-memories",
+  receipts: "event-receipts",
+  eventPhotos: "event-photos",
 } as const;
 
 export type BucketName = (typeof STORAGE_BUCKETS)[keyof typeof STORAGE_BUCKETS];

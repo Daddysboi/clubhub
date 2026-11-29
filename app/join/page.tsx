@@ -10,6 +10,38 @@ export default async function JoinPage() {
   const all = await listTournaments();
   const open = all.filter((t) => t.status === "live");
 
+  if (open.length === 0) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-10">
+        <SectionHeading title="Registration closed" eyebrow="Player signup" />
+        <Card className="p-8 text-center">
+          <p className="font-semibold text-[var(--ink)]">
+            No competitions are accepting players right now.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--ink-2)]">
+            Completed cups stay online for results and photos. When a cup is live, its signup
+            link will appear here.
+          </p>
+          <Link
+            href="/tournaments"
+            className="mt-6 inline-flex min-h-11 items-center font-semibold text-[var(--pitch)] hover:underline"
+          >
+            View tournaments →
+          </Link>
+        </Card>
+        <p className="mt-6 text-center text-sm text-[var(--ink-3)]">
+          Not part of a tournament?{" "}
+          <Link
+            href="/players"
+            className="inline-flex min-h-11 items-center font-medium text-[var(--pitch)] hover:underline"
+          >
+            View the players list
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-xl px-4 py-10">
       <SectionHeading title="Register to play" eyebrow="Player signup" />

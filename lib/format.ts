@@ -113,3 +113,24 @@ export function initials(name: string) {
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+/** Has a stored instant already passed? Used for deadline gates; the clock is
+ *  read inside the helper so a render doesn't call an impure API directly. */
+export function isPast(value: string | Date | null | undefined): boolean {
+  if (!value) return false;
+  return parseDateValue(value).getTime() <= Date.now();
+}
+
+/** Naira amounts are stored as whole naira, never fractional kobo. */
+export function formatNaira(value: number | null | undefined) {
+  const amount = value ?? 0;
+  return `₦${amount.toLocaleString("en-NG")}`;
+}
+
+/**
+ * Phone numbers are stored in one shape so the same person is recognised on a
+ * second registration even if they type spaces or brackets this time.
+ */
+export function normalisePhone(value: string) {
+  return value.replace(/[\s()-]/g, "").trim();
+}

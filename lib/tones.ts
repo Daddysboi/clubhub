@@ -80,6 +80,33 @@ export function statusLabel(status: string): string {
   return STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status;
 }
 
+/** Receipt/payment review state. Kept here so no page re-derives the colours. */
+export const PAYMENT_TONE = {
+  unverified: "warn",
+  verified: "pitch",
+  rejected: "live",
+} as const satisfies Record<string, Tone>;
+
+const PAYMENT_LABEL = {
+  unverified: "Awaiting review",
+  verified: "Verified",
+  rejected: "Rejected",
+} as const satisfies Record<string, string>;
+
+export function paymentTone(status: string): Tone {
+  return PAYMENT_TONE[status as keyof typeof PAYMENT_TONE] ?? "neutral";
+}
+
+export function paymentLabel(status: string): string {
+  return PAYMENT_LABEL[status as keyof typeof PAYMENT_LABEL] ?? status;
+}
+
+/** Public event card call-to-action, kept out of the page so status logic has
+ *  one home. */
+export function eventCtaLabel(status: string): string {
+  return status === "live" ? "Register" : "View details";
+}
+
 export type TonePart =
   | "surface"
   | "text"

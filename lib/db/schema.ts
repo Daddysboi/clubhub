@@ -306,12 +306,127 @@ export const memoryComments = pgTable(
   (t) => [index("memory_comments_memory_idx").on(t.memoryId), index("memory_comments_visitor_idx").on(t.visitorId)],
 );
 
+/**
+ * Non-football gatherings (final-year party, reunions, etc.). These are kept
+ * out of `tournaments` on purpose: no squads, fixtures or standings are involved.
+ */
+export const EVENT_STATUS = ["draft", "live", "done"] as const;
+export type EventStatus = (typeof EVENT_STATUS)[number];
+
+export const PAYMENT_STATUS = ["unverified", "verified", "rejected"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUS)[number];
+
+export const communityEvents = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description"),
+    venue: text("venue"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    /** Registration closes at this instant even when the event stays live. */
+    registrationClosesAt: timestamp("registration_closes_at", { withTimezone: true }),
+    status: text("status").notNull().default("draft"),
+    /** NULL means no cap. Counts include the registering person plus guests. */
+    capacity: integer("capacity"),
+    /** Ticket amount in naira. */
+    price: integer("price").notNull().default(0),
+    bankName: text("bank_name"),
+    accountName: text("account_name"),
+    accountNumber: text("account_number"),
+    paymentNote: text("payment_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("events_status_check", sql`${t.status} in ('draft','live','done')`),
+    check("events_capacity_check", sql`${t.capacity} is null or ${t.capacity} >= 1`),
+    check("events_price_check", sql`${t.price} >= 0`),
+  ],
+);
+
+/**
+ * One person can register for several events. Phone is required here because it
+ * is the only reliable way to recognise a returning guest without accounts.
+ */
+export const people = pgTable(
+  "people",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fullName: text("full_name").notNull(),
+    /** Stored normalised (spaces/brackets removed) so lookups are stable. */
+    phone: text("phone").notNull(),
+    email: text("email"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("people_phone_idx").on(t.phone),
+    uniqueIndex("people_email_lower_idx")
+      .on(sql`lower(btrim(${t.email}))`)
+      .where(sql`${t.email} is not null`),
+    index("people_full_name_lower_idx").on(sql`lower(btrim(${t.fullName}))`),
+  ],
+);
+
+export const eventRegistrations = pgTable(
+  "event_registrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    /** Includes the registering person, so 1 means one ticket. */
+    guestCount: integer("guest_count").notNull().default(1),
+    note: text("note"),
+    paymentStatus: text("payment_status").notNull().default("unverified"),
+    /** Path inside the PRIVATE event-receipts bucket, never a public URL. */
+    receiptPath: text("receipt_path").notNull(),
+    receiptType: text("receipt_type").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("event_registrations_event_person_idx").on(t.eventId, t.personId),
+    index("event_registrations_event_idx").on(t.eventId),
+    index("event_registrations_person_idx").on(t.personId),
+    check(
+      "event_registrations_payment_status_check",
+      sql`${t.paymentStatus} in ('unverified','verified','rejected')`,
+    ),
+    check("event_registrations_guest_count_check", sql`${t.guestCount} between 1 and 20`),
+  ],
+);
+
+/** Public photo gallery for a gathering. No fixtures to tag photos to. */
+export const eventPhotos = pgTable(
+  "event_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    caption: text("caption"),
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("event_photos_event_idx").on(t.eventId)],
+);
+
 export const admins = pgTable("admins", {
   userId: uuid("user_id").primaryKey(),
   email: text("email").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type CommunityEvent = typeof communityEvents.$inferSelect;
+export type Person = typeof people.$inferSelect;
+export type EventRegistration = typeof eventRegistrations.$inferSelect;
+export type EventPhoto = typeof eventPhotos.$inferSelect;
 export type Tournament = typeof tournaments.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Player = typeof players.$inferSelect;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { POSITIONS, EVENT_TYPES } from "@/lib/db/schema";
+import { POSITIONS, EVENT_TYPES, EVENT_STATUS, PAYMENT_STATUS } from "@/lib/db/schema";
 import { FORMAT_IDS, MATCH_STAGES } from "@/lib/stages";
 
 /**
@@ -158,6 +158,14 @@ export const memoryMetaSchema = z.object({
   height: z.coerce.number().int().min(1).max(20000),
 });
 
+/** Per-photo metadata for an event gallery upload batch. */
+export const eventPhotoMetaSchema = z.object({
+  eventId: z.string().uuid("Invalid event"),
+  caption: z.string().trim().max(140, "Caption is too long").optional().or(z.literal("")),
+  width: z.coerce.number().int().min(1).max(20000),
+  height: z.coerce.number().int().min(1).max(20000),
+});
+
 export const memoryLikeSchema = z.object({
   memoryId: z.string().uuid("Invalid photo"),
   visitorId: z.string().uuid("Invalid visitor"),
@@ -202,6 +210,73 @@ export const eventSchema = z.object({
 });
 
 export type EventInput = z.infer<typeof eventSchema>;
+
+/**
+ * Public gathering/event setup. Bank details are optional while drafting but
+ * required before the event can be published, so a live page never shows an
+ * empty payment panel.
+ */
+export const gatheringSchema = z
+  .object({
+    name: z.string().trim().min(3, "Event name is too short").max(100),
+    slug: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9-]{3,60}$/, "Slug: lowercase letters, numbers and dashes only"),
+    description: z.string().trim().max(600).optional().or(z.literal("")),
+    venue: z.string().trim().max(140).optional().or(z.literal("")),
+    startsAt: optionalIsoInstant,
+    registrationClosesAt: optionalIsoInstant,
+    status: z.enum(EVENT_STATUS),
+    capacity: z
+      .string()
+      .trim()
+      .refine((v) => v === "" || /^\d+$/.test(v), "Capacity must be a whole number")
+      .transform((v) => (v === "" ? null : Number(v)))
+      .refine((v) => v === null || (v >= 1 && v <= 100000), "Capacity must be between 1 and 100000"),
+    price: z.coerce.number().int().min(0).max(1_000_000),
+    bankName: z.string().trim().max(80).optional().or(z.literal("")),
+    accountName: z.string().trim().max(80).optional().or(z.literal("")),
+    accountNumber: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{10,20}$/, "Account number must be 10-20 digits")
+      .optional()
+      .or(z.literal("")),
+    paymentNote: z.string().trim().max(240).optional().or(z.literal("")),
+  })
+  .refine(
+    (v) =>
+      v.status !== "live" ||
+      (Boolean(v.bankName) && Boolean(v.accountName) && Boolean(v.accountNumber)),
+    {
+      message: "Add the bank name, account name and account number before publishing",
+      path: ["accountNumber"],
+    },
+  );
+
+export const eventRegistrationSchema = z.object({
+  eventId: z.string().uuid("Invalid event"),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Please enter your full name")
+    .max(80, "Name is too long"),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s()]{7,20}$/, "Enter a valid phone number"),
+  guestCount: z.coerce.number().int().min(1, "At least 1 ticket is required").max(20, "Max 20 tickets per registration"),
+  note: z.string().trim().max(280, "Keep the note under 280 characters").optional().or(z.literal("")),
+});
+
+export const paymentStatusSchema = z.object({
+  registrationId: z.string().uuid("Invalid registration"),
+  status: z.enum(PAYMENT_STATUS),
+});
+
+export type GatheringInput = z.infer<typeof gatheringSchema>;
+export type EventRegistrationInput = z.infer<typeof eventRegistrationSchema>;
 
 export type DuplicateVerdict =
   | { kind: "allow" }
