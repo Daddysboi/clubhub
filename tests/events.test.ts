@@ -155,7 +155,11 @@ describe("event storage contract", () => {
 
     const page = source("app/events/[slug]/page.tsx");
     expect(page).not.toContain("Minimum per ticket");
+    expect(page).not.toContain("This is a minimum per ticket");
+    expect(page).not.toContain("Guest details");
+    expect(page).not.toContain("Register your place");
     expect(page).not.toContain("scales with the number of tickets");
+    expect(page).not.toContain("Pay first, then upload your transfer receipt");
   });
 
   it("lets an admin publish photos to a public bucket", () => {

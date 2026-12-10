@@ -76,10 +76,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
               {event.paymentNote}
             </p>
           ) : null}
-          <p className="mt-4 text-xs leading-relaxed text-[var(--ink-3)]">
-            Pay first, then upload your transfer receipt in the registration form. Your place is
-            confirmed once the organiser verifies the receipt.
-          </p>
           {remaining !== null ? (
             <p className="mt-3 text-sm font-semibold text-[var(--pitch)]">
               {remaining} {remaining === 1 ? "place" : "places"} remaining
@@ -88,13 +84,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </Card>
 
         <div id="register" className="scroll-mt-24">
-          <SectionHeading
-            title="Register your place"
-            eyebrow={`Guest details · ${event.name}`}
-            action={
-              registrationOpen ? <Stamp tone="pitch">Open</Stamp> : <Stamp>Closed</Stamp>
-            }
-          />
           {registrationOpen ? (
             <EventRegistrationForm
               eventId={event.id}
