@@ -137,7 +137,7 @@ export function NewEventForm({ initial }: { initial?: InitialEvent | null }) {
         <Field
           label="Capacity"
           htmlFor="event-capacity"
-          hint="Blank means no limit. Counts the guest plus their plus-ones."
+          hint="Blank means no limit. Counts registrations."
           error={state.fieldErrors?.capacity?.[0]}
         >
           <Input
@@ -151,9 +151,9 @@ export function NewEventForm({ initial }: { initial?: InitialEvent | null }) {
         </Field>
 
         <Field
-          label="Minimum per ticket (₦)"
+          label="Minimum amount (₦)"
           htmlFor="event-price"
-          hint="Guests can pay more. The minimum multiplies by the number of tickets they book."
+          hint="Guests can pay more than this minimum. Each registration is for one person."
           required
           error={state.fieldErrors?.price?.[0]}
         >

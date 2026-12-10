@@ -42,9 +42,7 @@ export async function registerForEvent(
     eventId: String(formData.get("eventId") ?? ""),
     fullName: String(formData.get("fullName") ?? ""),
     phone: String(formData.get("phone") ?? ""),
-    guestCount: String(formData.get("guestCount") ?? "1"),
     amountPaid: String(formData.get("amountPaid") ?? ""),
-    note: String(formData.get("note") ?? ""),
   });
   if (!parsed.success) {
     return {
@@ -77,21 +75,12 @@ export async function registerForEvent(
   if (remaining !== null && remaining === 0) {
     return { ok: false, message: "This event is fully booked." };
   }
-  if (remaining !== null && data.guestCount > remaining) {
-    return {
-      ok: false,
-      message: `Only ${remaining} ${remaining === 1 ? "ticket" : "tickets"} left. Reduce the number of guests.`,
-      fieldErrors: { guestCount: [`Only ${remaining} left.`] },
-    };
-  }
 
   // The organiser sets a floor, not a fixed price. Paying more is allowed, but
-  // the guest cannot claim less than the floor for the tickets they booked.
-  const minimum = minimumEventPayment(event.price, data.guestCount);
+  // the guest cannot claim less than the floor. One registration is one place.
+  const minimum = minimumEventPayment(event.price);
   if (data.amountPaid < minimum) {
-    const message = `Pay at least ${formatNaira(minimum)} for ${data.guestCount} ${
-      data.guestCount === 1 ? "ticket" : "tickets"
-    }.`;
+    const message = `Pay at least ${formatNaira(minimum)}.`;
     return { ok: false, message, fieldErrors: { amountPaid: [message] } };
   }
 
@@ -146,9 +135,9 @@ export async function registerForEvent(
     await db.insert(eventRegistrations).values({
       eventId: event.id,
       personId,
-      guestCount: data.guestCount,
+      guestCount: 1,
       amountPaid: data.amountPaid,
-      note: data.note || null,
+      note: null,
       paymentStatus: "unverified",
       receiptPath: path,
       receiptType: contentTypeForReceipt(ext),

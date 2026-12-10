@@ -19,40 +19,33 @@ function source(path: string): string {
 }
 
 describe("event registration validation", () => {
-  it("accepts the minimal guest form and coerces the ticket count", () => {
+  it("accepts the minimal guest form: one registration is one place", () => {
     const parsed = eventRegistrationSchema.safeParse({
       eventId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
       fullName: "Ada Okafor",
       phone: "0803 123 4567",
-      guestCount: "2",
       amountPaid: "10000",
-      note: "",
     });
     expect(parsed.success).toBe(true);
-    if (parsed.success) expect(parsed.data.guestCount).toBe(2);
   });
 
-  it("rejects a short phone number and more than 20 tickets", () => {
+  it("rejects a short phone number and a missing amount", () => {
     const base = {
       eventId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
       fullName: "Ada Okafor",
       phone: "0803",
-      guestCount: "1",
       amountPaid: "5000",
-      note: "",
     };
     expect(eventRegistrationSchema.safeParse(base).success).toBe(false);
-    expect(eventRegistrationSchema.safeParse({ ...base, phone: "08031234567", guestCount: "21" }).success).toBe(false);
     expect(
       eventRegistrationSchema.safeParse({ ...base, phone: "08031234567", amountPaid: "" }).success,
     ).toBe(false);
   });
 
-  it("scales the minimum with the tickets booked", () => {
-    expect(minimumEventPayment(5000, 1)).toBe(5000);
-    expect(minimumEventPayment(5000, 3)).toBe(15000);
-    expect(minimumEventPayment(0, 3)).toBe(0);
-    expect(minimumEventPayment(-100, 2)).toBe(0);
+  it("treats the organiser amount as a flat minimum, never below zero", () => {
+    expect(minimumEventPayment(5000)).toBe(5000);
+    expect(minimumEventPayment(0)).toBe(0);
+    expect(minimumEventPayment(-100)).toBe(0);
   });
 
   it("normalises phone spacing so a returning guest is recognised", () => {
@@ -150,6 +143,19 @@ describe("event storage contract", () => {
     expect(action).toContain("STORAGE_BUCKETS.receipts");
     expect(action).not.toContain("publicImageUrl");
     expect(action).toContain("event.status !== \"live\"");
+  });
+
+  it("keeps the public form to name, phone, amount and receipt", () => {
+    const form = source("components/events/EventRegistrationForm.tsx");
+    expect(form).not.toContain("Number of tickets");
+    expect(form).not.toContain("Anything we should know?");
+    expect(form).not.toContain('name="guestCount"');
+    expect(form).not.toContain('name="note"');
+    expect(form).not.toContain("minimumPerTicket");
+
+    const page = source("app/events/[slug]/page.tsx");
+    expect(page).not.toContain("Minimum per ticket");
+    expect(page).not.toContain("scales with the number of tickets");
   });
 
   it("lets an admin publish photos to a public bucket", () => {

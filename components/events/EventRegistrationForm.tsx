@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { registerForEvent } from "@/app/actions/event-registration";
 import { Button } from "@/components/ui/button";
@@ -14,15 +14,14 @@ import { cn } from "@/lib/cn";
 export function EventRegistrationForm({
   eventId,
   eventName,
-  minimumPerTicket,
+  minimumAmount,
 }: {
   eventId: string;
   eventName: string;
-  minimumPerTicket: number;
+  minimumAmount: number;
 }) {
   const [state, formAction] = useActionState(registerForEvent, { ok: false });
-  const [guestCount, setGuestCount] = useState(1);
-  const minimumTotal = minimumEventPayment(minimumPerTicket, guestCount);
+  const minimum = minimumEventPayment(minimumAmount);
 
   if (state.ok) {
     return (
@@ -88,34 +87,14 @@ export function EventRegistrationForm({
         </Field>
 
         <Field
-          label="Number of tickets"
-          htmlFor="guestCount"
-          required
-          hint="Include yourself in the count. Maximum 20 per registration."
-          error={state.fieldErrors?.guestCount?.[0]}
-        >
-          <Input
-            id="guestCount"
-            name="guestCount"
-            type="number"
-            min={1}
-            max={20}
-            value={guestCount}
-            onChange={(event) =>
-              setGuestCount(Math.min(20, Math.max(1, Number(event.target.value) || 1)))
-            }
-            required
-            aria-invalid={Boolean(state.fieldErrors?.guestCount)}
-          />
-        </Field>
-
-        <Field
           label="Amount paid (₦)"
           htmlFor="amountPaid"
           required
-          hint={`Minimum ${formatNaira(minimumTotal)} for ${guestCount} ${
-            guestCount === 1 ? "ticket" : "tickets"
-          }. You may pay more.`}
+          hint={
+            minimum > 0
+              ? `Minimum ${formatNaira(minimum)}. You may pay more.`
+              : "Enter the amount you paid."
+          }
           error={state.fieldErrors?.amountPaid?.[0]}
         >
           <Input
@@ -123,9 +102,9 @@ export function EventRegistrationForm({
             name="amountPaid"
             type="number"
             inputMode="numeric"
-            min={minimumTotal}
+            min={minimum}
             step={1}
-            placeholder={String(minimumTotal || 0)}
+            placeholder={String(minimum || 0)}
             required
             aria-invalid={Boolean(state.fieldErrors?.amountPaid)}
           />
@@ -146,21 +125,6 @@ export function EventRegistrationForm({
             required
             className="py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--pitch-a12)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--pitch)]"
             aria-invalid={Boolean(state.fieldErrors?.receipt)}
-          />
-        </Field>
-
-        <Field
-          label="Anything we should know?"
-          htmlFor="note"
-          hint="Optional — dietary needs, plus-one name, or a question."
-          error={state.fieldErrors?.note?.[0]}
-        >
-          <Input
-            id="note"
-            name="note"
-            placeholder="Optional note"
-            maxLength={280}
-            aria-invalid={Boolean(state.fieldErrors?.note)}
           />
         </Field>
 

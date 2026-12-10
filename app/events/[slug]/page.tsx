@@ -5,7 +5,7 @@ import { eventTicketCount, getEventBySlug, getEventPhotos } from "@/lib/db/queri
 import { EventPhotoGallery } from "@/components/events/EventPhotoGallery";
 import { EventRegistrationForm } from "@/components/events/EventRegistrationForm";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
-import { formatDateTime, formatNaira, isPast } from "@/lib/format";
+import { formatDateTime, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +67,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         <Card className="p-6">
           <SectionHeading title="How to pay" eyebrow="Bank transfer" />
           <dl className="grid gap-px overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--rule)] sm:grid-cols-2">
-            <PaymentTile label="Minimum per ticket" value={formatNaira(event.price)} />
             <PaymentTile label="Bank" value={event.bankName ?? "Not set"} />
             <PaymentTile label="Account name" value={event.accountName ?? "Not set"} />
             <PaymentTile label="Account number" value={event.accountNumber ?? "Not set"} mono />
@@ -78,14 +77,12 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
             </p>
           ) : null}
           <p className="mt-4 text-xs leading-relaxed text-[var(--ink-3)]">
-            This is a minimum per ticket, not a fixed price — you can pay more. The minimum
-            scales with the number of tickets you book. Pay first, then upload your transfer
-            receipt in the registration form. Your place is confirmed once the organiser verifies
-            the receipt.
+            Pay first, then upload your transfer receipt in the registration form. Your place is
+            confirmed once the organiser verifies the receipt.
           </p>
           {remaining !== null ? (
             <p className="mt-3 text-sm font-semibold text-[var(--pitch)]">
-              {remaining} {remaining === 1 ? "ticket" : "tickets"} remaining
+              {remaining} {remaining === 1 ? "place" : "places"} remaining
             </p>
           ) : null}
         </Card>
@@ -102,7 +99,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
             <EventRegistrationForm
               eventId={event.id}
               eventName={event.name}
-              minimumPerTicket={event.price}
+              minimumAmount={event.price}
             />
           ) : (
             <EmptyState title="Registration closed" hint={closedMessage} />

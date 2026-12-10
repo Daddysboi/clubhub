@@ -266,7 +266,7 @@ export const eventRegistrationSchema = z.object({
     .string()
     .trim()
     .regex(/^[0-9+\-\s()]{7,20}$/, "Enter a valid phone number"),
-  guestCount: z.coerce.number().int().min(1, "At least 1 ticket is required").max(20, "Max 20 tickets per registration"),
+  // One registration is one place — there is no ticket-count or note field.
   amountPaid: z
     .string()
     .trim()
@@ -274,7 +274,6 @@ export const eventRegistrationSchema = z.object({
     .regex(/^\d+$/, "Enter a whole naira amount")
     .transform((value) => Number(value))
     .refine((value) => value <= 100_000_000, "That amount is too large"),
-  note: z.string().trim().max(280, "Keep the note under 280 characters").optional().or(z.literal("")),
 });
 
 export const paymentStatusSchema = z.object({

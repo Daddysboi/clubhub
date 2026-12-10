@@ -154,7 +154,11 @@ export default async function HomePage() {
       ? "done"
       : featuredTournament.status
     : featuredEvent!.status;
-  const heroImage = eventPhotos[0]?.url ?? "/steptodown.com830993.jpg";
+  // Events and cups get different hero backgrounds: an event without photos
+  // falls back to the party image, never the tournament pitch photo.
+  const heroImage = featuredEvent
+    ? (eventPhotos[0]?.url ?? "/event-hero-1920.jpg")
+    : "/steptodown.com830993.jpg";
 
   // Tournament memories deep-link into the album; event photos open the event
   // page where the full gallery lives.

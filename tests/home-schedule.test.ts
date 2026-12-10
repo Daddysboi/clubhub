@@ -45,4 +45,9 @@ describe("home cup and event listing", () => {
   it("renders a compact date block from the shared formatter", () => {
     expect(source("lib/format.ts")).toContain("export function formatDateBadge(");
   });
+
+  it("uses a party image for a featured event, never the tournament pitch photo", () => {
+    expect(home).toContain('? (eventPhotos[0]?.url ?? "/event-hero-1920.jpg")');
+    expect(home).toContain(': "/steptodown.com830993.jpg";');
+  });
 });
