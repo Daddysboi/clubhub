@@ -33,7 +33,7 @@ export default async function EventsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
                   <span className="text-sm font-semibold text-[var(--pitch)]">
-                    {formatNaira(event.price)}
+                    from {formatNaira(event.price)}
                   </span>
                 </div>
                 <h2 className="mt-3 text-xl font-bold tracking-tight text-[var(--ink)]">

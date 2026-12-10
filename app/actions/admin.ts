@@ -5,7 +5,7 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/db/auth";
 import { findDuplicatePlayer, getTournamentById, getTournamentTeams } from "@/lib/db/queries";
-import { matchEvents, matches, players, teamPlayers, teams, tournaments } from "@/lib/db/schema";
+import { communityEvents, matchEvents, matches, players, teamPlayers, teams, tournaments } from "@/lib/db/schema";
 import { isUuid } from "@/lib/format";
 import { computeStandings, roundRobinPairings } from "@/lib/standings";
 import { formatLabel } from "@/lib/stages";
@@ -123,6 +123,13 @@ export async function saveTournament(
     return { ok: false, message: "That URL slug is already used." };
   }
 
+  const featured = formData.get("featured") === "on" || formData.get("featured") === "true";
+  if (featured) {
+    // The home banner belongs to one item, whichever table it lives in.
+    await db.update(tournaments).set({ featured: false }).where(eq(tournaments.featured, true));
+    await db.update(communityEvents).set({ featured: false }).where(eq(communityEvents.featured, true));
+  }
+
   const values = {
     name: data.name,
     slug: data.slug.toLowerCase(),
@@ -132,6 +139,7 @@ export async function saveTournament(
     startDate: data.startDate || null,
     format: data.format,
     status: data.status,
+    featured,
     // A trophy banner must not survive a cup being reopened.
     ...(data.status === "done" ? {} : { winnerTeamId: null }),
   };

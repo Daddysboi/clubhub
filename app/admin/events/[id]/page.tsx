@@ -40,6 +40,7 @@ export default async function AdminEventPage({ params }: { params: Promise<{ id:
         fullName: person.fullName,
         phone: person.phone,
         guestCount: registration.guestCount,
+        amountPaid: registration.amountPaid,
         note: registration.note,
         paymentStatus: registration.paymentStatus,
         createdAt: registration.createdAt,

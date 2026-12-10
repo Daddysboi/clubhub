@@ -186,7 +186,7 @@ describe("photo gallery slider", () => {
   });
 
   it("previews up to three photos on the home page, deep-linked into the album", () => {
-    expect(home).toContain("getTournamentMemories(featured.id)");
+    expect(home).toContain("getTournamentMemories(featuredTournament.id)");
     expect(home).toContain("memories.slice(0, 3)");
     expect(home).toContain("?photo=${photo.id}");
     expect(home).toContain("#memories");

@@ -12,6 +12,7 @@ import {
   RECEIPT_ACCEPT,
 } from "@/lib/receipts";
 import { normalisePhone } from "@/lib/format";
+import { minimumEventPayment } from "@/lib/event-payment";
 
 function source(path: string): string {
   return readFileSync(join(process.cwd(), path), "utf8");
@@ -24,6 +25,7 @@ describe("event registration validation", () => {
       fullName: "Ada Okafor",
       phone: "0803 123 4567",
       guestCount: "2",
+      amountPaid: "10000",
       note: "",
     });
     expect(parsed.success).toBe(true);
@@ -36,10 +38,21 @@ describe("event registration validation", () => {
       fullName: "Ada Okafor",
       phone: "0803",
       guestCount: "1",
+      amountPaid: "5000",
       note: "",
     };
     expect(eventRegistrationSchema.safeParse(base).success).toBe(false);
     expect(eventRegistrationSchema.safeParse({ ...base, phone: "08031234567", guestCount: "21" }).success).toBe(false);
+    expect(
+      eventRegistrationSchema.safeParse({ ...base, phone: "08031234567", amountPaid: "" }).success,
+    ).toBe(false);
+  });
+
+  it("scales the minimum with the tickets booked", () => {
+    expect(minimumEventPayment(5000, 1)).toBe(5000);
+    expect(minimumEventPayment(5000, 3)).toBe(15000);
+    expect(minimumEventPayment(0, 3)).toBe(0);
+    expect(minimumEventPayment(-100, 2)).toBe(0);
   });
 
   it("normalises phone spacing so a returning guest is recognised", () => {

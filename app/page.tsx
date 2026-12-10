@@ -1,10 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
+  eventTicketCount,
+  getEventPhotos,
   getStandings,
   getTournamentMatches,
   getTournamentMemories,
   getTournamentTeams,
+  listEvents,
   listTournaments,
 } from "@/lib/db/queries";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
@@ -12,22 +15,63 @@ import { Button } from "@/components/ui/button";
 import { MatchCard } from "@/components/MatchCard";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamCrest } from "@/components/TeamCrest";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNaira, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
-import type { Team } from "@/lib/db/schema";
+import type { CommunityEvent, Team, Tournament } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const all = await listTournaments();
-  const visible = all.filter((t) => t.status !== "draft");
+type Featured =
+  | { kind: "tournament"; tournament: Tournament }
+  | { kind: "event"; event: CommunityEvent };
 
-  if (visible.length === 0) {
+function createdAtTime(item: { createdAt: Date | string }): number {
+  return item.createdAt instanceof Date
+    ? item.createdAt.getTime()
+    : new Date(item.createdAt).getTime();
+}
+
+/** The home banner shows one explicit featured item. Without a pin, the newest
+ *  live item wins; without a live item, the newest visible one does. */
+function pickFeatured(
+  tournaments: Tournament[],
+  events: CommunityEvent[],
+): Featured | null {
+  const candidates: Featured[] = [
+    ...tournaments.map((tournament) => ({ kind: "tournament" as const, tournament })),
+    ...events.map((event) => ({ kind: "event" as const, event })),
+  ];
+  if (candidates.length === 0) return null;
+
+  const explicit = candidates.filter((item) =>
+    item.kind === "tournament" ? item.tournament.featured : item.event.featured,
+  );
+  const live = candidates.filter((item) =>
+    item.kind === "tournament" ? item.tournament.status === "live" : item.event.status === "live",
+  );
+  const pool = explicit.length > 0 ? explicit : live.length > 0 ? live : candidates;
+
+  return pool.reduce((latest, item) => {
+    const itemTime = createdAtTime(item.kind === "tournament" ? item.tournament : item.event);
+    const latestTime = createdAtTime(
+      latest.kind === "tournament" ? latest.tournament : latest.event,
+    );
+    return itemTime > latestTime ? item : latest;
+  });
+}
+
+export default async function HomePage() {
+  const [allTournaments, allEvents] = await Promise.all([listTournaments(), listEvents()]);
+  const visibleTournaments = allTournaments.filter((t) => t.status !== "draft");
+  const visibleEvents = allEvents.filter((e) => e.status !== "draft");
+  const featured = pickFeatured(visibleTournaments, visibleEvents);
+
+  if (!featured) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-12 sm:py-20">
         <EmptyState
-          title="No tournaments yet"
-          hint="Once the organiser publishes a tournament it appears here with teams, fixtures, scores and standings."
+          title="No cups or events yet"
+          hint="Once the organiser publishes a tournament or event it appears here with details, photos and registration."
           action={
             <Link href="/join" className="block w-full sm:w-auto sm:inline-block">
               <Button block>Register as a player</Button>
@@ -38,37 +82,67 @@ export default async function HomePage() {
     );
   }
 
-  const featured = visible.find((t) => t.status === "live") ?? visible[0];
-  const [teamList, matchList, standings, memories] = await Promise.all([
-    getTournamentTeams(featured.id),
-    getTournamentMatches(featured.id),
-    getStandings(featured.id),
-    getTournamentMemories(featured.id),
-  ]);
+  const featuredTournament = featured.kind === "tournament" ? featured.tournament : null;
+  const featuredEvent = featured.kind === "event" ? featured.event : null;
+
+  const tournamentDetails = featuredTournament
+    ? await Promise.all([
+        getTournamentTeams(featuredTournament.id),
+        getTournamentMatches(featuredTournament.id),
+        getStandings(featuredTournament.id),
+        getTournamentMemories(featuredTournament.id),
+      ])
+    : null;
+  const teamList = tournamentDetails?.[0] ?? [];
+  const matchList = tournamentDetails?.[1] ?? [];
+  const standings = tournamentDetails?.[2] ?? [];
+  const memories = tournamentDetails?.[3] ?? [];
   const teamMap = new Map(teamList.map((t) => [t.id, t as Team]));
+
+  const eventPhotos = featuredEvent ? await getEventPhotos(featuredEvent.id) : [];
+  const eventTickets = featuredEvent ? await eventTicketCount(featuredEvent.id) : 0;
+  const eventPhotoPreview = eventPhotos.slice(0, 3);
+  const eventFull =
+    featuredEvent?.capacity != null && eventTickets >= featuredEvent.capacity;
 
   const upcoming = matchList.filter((m) => m.status === "scheduled");
   const finished = matchList.filter((m) => m.status === "finished");
-  const live = matchList.filter((m) => m.status === "live");
+  const liveMatches = matchList.filter((m) => m.status === "live");
   const leader = standings[0];
-  const leaderInPlay = leader && leader.played > 0;
-  // statusTone()/statusLabel() own the status→tone mapping. Inlining a ternary
-  // here is how the hero badge and the tournament cards drifted apart before.
-  const featuredLive = featured.status === "live";
-  // A small taste of the album on the landing page. The full, interactive
-  // gallery stays on the tournament hub so this page remains a fast overview.
-  const photoPreview = memories.slice(0, 3);
+  const leaderInPlay = Boolean(leader && leader.played > 0);
+  const featuredLive =
+    featuredTournament?.status === "live" || featuredEvent?.status === "live";
+  const eventRegistrationOpen =
+    featuredEvent?.status === "live" &&
+    !eventFull &&
+    !isPast(featuredEvent.registrationClosesAt);
+
+  const featuredName = featuredTournament?.name ?? featuredEvent!.name;
+  const featuredDescription = featuredTournament?.description ?? featuredEvent!.description;
+  const featuredVenue = featuredTournament?.venue ?? featuredEvent!.venue;
+  const featuredDate = featuredTournament?.startDate ?? featuredEvent!.startsAt;
+  const featuredStatus = featuredTournament?.status ?? featuredEvent!.status;
+  const heroImage = eventPhotos[0]?.url ?? "/steptodown.com830993.jpg";
+
+  // Tournament memories deep-link into the album; event photos open the event
+  // page where the full gallery lives.
+  const photoPreview = featuredTournament ? memories.slice(0, 3) : eventPhotoPreview;
+  const photoHref = featuredTournament
+    ? `/tournaments/${featuredTournament.slug}#memories`
+    : `/events/${featuredEvent!.slug}`;
+
+  const otherTournaments = featuredTournament
+    ? visibleTournaments.filter((t) => t.id !== featuredTournament.id)
+    : visibleTournaments;
+  const otherEvents = featuredEvent
+    ? visibleEvents.filter((e) => e.id !== featuredEvent.id)
+    : visibleEvents;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
       <section className="relative overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 sm:p-10">
-        {/* Photo behind the hero.
-            Light, warm source frame, so it is darkened twice: the image itself
-            is knocked back, and a scrim fades in from the left so the heading
-            and buttons sit on near-solid surface while the right side keeps
-            enough of the picture to read as a photograph. */}
         <Image
-          src="/steptodown.com830993.jpg"
+          src={heroImage}
           alt=""
           aria-hidden
           fill
@@ -81,52 +155,77 @@ export default async function HomePage() {
           className="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/90 to-transparent"
         />
         <div className="relative z-10 max-w-2xl">
-          <Stamp tone={statusTone(featured.status)}>
+          <Stamp tone={statusTone(featuredStatus)}>
             {featuredLive ? (
               <>
                 <span className="size-1.5 animate-pulse rounded-full bg-[var(--live)]" />
                 Live now
               </>
             ) : (
-              statusLabel(featured.status)
+              statusLabel(featuredStatus)
             )}
           </Stamp>
 
           <h1 className="mt-4 text-3xl font-black leading-tight tracking-tight text-[var(--ink)] sm:text-5xl">
-            {featured.name}
+            {featuredName}
           </h1>
 
-          {featured.description ? (
+          {featuredDescription ? (
             <p className="mt-3 text-base leading-relaxed text-[var(--ink-2)]">
-              {featured.description}
+              {featuredDescription}
             </p>
           ) : null}
 
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-[var(--ink-3)]">
-            {featured.venue ? <span>{featured.venue}</span> : null}
-            {featured.startDate ? <span>{formatDate(featured.startDate)}</span> : null}
-            <span>
-              {teamList.length} {teamList.length === 1 ? "team" : "teams"}
-            </span>
+            {featuredVenue ? <span>{featuredVenue}</span> : null}
+            {featuredDate ? <span>{formatDate(featuredDate)}</span> : null}
+            {featuredTournament ? (
+              <span>
+                {teamList.length} {teamList.length === 1 ? "team" : "teams"}
+              </span>
+            ) : (
+              <span className="font-semibold text-[var(--pitch)]">
+                from {formatNaira(featuredEvent!.price)}
+              </span>
+            )}
           </div>
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Link href={`/tournaments/${featured.slug}`} className="block">
-              <Button block>View competition</Button>
-            </Link>
-            {featuredLive ? (
-              <Link href={`/join/${featured.slug}`} className="block">
-                <Button block variant="secondary">Register to play</Button>
-              </Link>
+            {featuredTournament ? (
+              <>
+                <Link href={`/tournaments/${featuredTournament.slug}`} className="block">
+                  <Button block>View competition</Button>
+                </Link>
+                {featuredLive ? (
+                  <Link href={`/join/${featuredTournament.slug}`} className="block">
+                    <Button block variant="secondary">Register to play</Button>
+                  </Link>
+                ) : (
+                  <Button block variant="secondary" disabled>
+                    Registration closed
+                  </Button>
+                )}
+              </>
             ) : (
-              <Button block variant="secondary" disabled>
-                Registration closed
-              </Button>
+              <>
+                <Link href={`/events/${featuredEvent!.slug}`} className="block">
+                  <Button block>View event</Button>
+                </Link>
+                {eventRegistrationOpen ? (
+                  <Link href={`/events/${featuredEvent!.slug}`} className="block">
+                    <Button block variant="secondary">Register</Button>
+                  </Link>
+                ) : (
+                  <Button block variant="secondary" disabled>
+                    Registration closed
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
 
-        {leaderInPlay ? (
+        {featuredTournament && leaderInPlay ? (
           <div className="relative z-10 mt-8 inline-flex items-center gap-3 rounded-lg border border-[var(--pitch)]/40 bg-[var(--pitch-a12)] px-4 py-3">
             <TeamCrest team={leader!.team} size={36} />
             <div>
@@ -139,101 +238,105 @@ export default async function HomePage() {
         ) : null}
       </section>
 
-      {live.length > 0 ? (
-        <section className="mt-10">
-          <SectionHeading title="Live now" eyebrow="In play" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {live.map((m) => (
-              <MatchCard key={m.id} match={m} teams={teamMap} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {featuredTournament ? (
+        <>
+          {liveMatches.length > 0 ? (
+            <section className="mt-10">
+              <SectionHeading title="Live now" eyebrow="In play" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                {liveMatches.map((m) => (
+                  <MatchCard key={m.id} match={m} teams={teamMap} />
+                ))}
+              </div>
+            </section>
+          ) : null}
 
-      <section className="mt-10">
-        <SectionHeading
-          title="Upcoming fixtures"
-          eyebrow="Schedule"
-          action={
-            <Link
-              href={`/tournaments/${featured.slug}`}
-              className="text-sm font-semibold text-[var(--pitch)] hover:underline"
-            >
-              All fixtures
-            </Link>
-          }
-        />
-        {upcoming.length === 0 ? (
-          <Card className="px-6 py-10 text-center text-sm text-[var(--ink-3)] ruling">
-            No upcoming fixtures scheduled.
-          </Card>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {upcoming.slice(0, 6).map((m) => (
-              <MatchCard key={m.id} match={m} teams={teamMap} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
-        <section>
-          <SectionHeading title="Recent results" eyebrow="Results" />
-          <Card className="overflow-hidden">
-            {finished.length === 0 ? (
-              <p className="ruling px-4 py-10 text-center text-sm text-[var(--ink-3)]">
-                No results yet. Scores appear here once games finish.
-              </p>
+          <section className="mt-10">
+            <SectionHeading
+              title="Upcoming fixtures"
+              eyebrow="Schedule"
+              action={
+                <Link
+                  href={`/tournaments/${featuredTournament.slug}`}
+                  className="text-sm font-semibold text-[var(--pitch)] hover:underline"
+                >
+                  All fixtures
+                </Link>
+              }
+            />
+            {upcoming.length === 0 ? (
+              <Card className="px-6 py-10 text-center text-sm text-[var(--ink-3)] ruling">
+                No upcoming fixtures scheduled.
+              </Card>
             ) : (
-              [...finished]
-                .reverse()
-                .slice(0, 6)
-                .map((m) => {
-                  const home = teamMap.get(m.homeTeamId);
-                  const away = teamMap.get(m.awayTeamId);
-                  if (!home || !away) return null;
-                  return (
-                    <div
-                      key={m.id}
-                      className="flex items-center gap-2.5 border-b border-[var(--rule)] px-4 py-3 last:border-0"
-                    >
-                      <TeamCrest team={home} size={26} />
-                      <span className="flex-1 truncate text-right text-sm font-semibold text-[var(--ink)]">
-                        {home.name}
-                      </span>
-                      <span className="shrink-0 rounded-md bg-white/10 px-2.5 py-1 text-sm font-black tabular-nums text-[var(--ink)]">
-                        {m.homeScore} – {m.awayScore}
-                      </span>
-                      <span className="flex-1 truncate text-sm font-semibold text-[var(--ink)]">
-                        {away.name}
-                      </span>
-                      <TeamCrest team={away} size={26} />
-                    </div>
-                  );
-                })
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {upcoming.slice(0, 6).map((m) => (
+                  <MatchCard key={m.id} match={m} teams={teamMap} />
+                ))}
+              </div>
             )}
-          </Card>
-        </section>
+          </section>
 
-        <section>
-          <SectionHeading title="Standings" eyebrow="Table" />
-          <Card className="overflow-hidden">
-            <StandingsTable standings={standings} />
-          </Card>
-        </section>
-      </div>
+          <div className="mt-10 grid gap-6 lg:grid-cols-2">
+            <section>
+              <SectionHeading title="Recent results" eyebrow="Results" />
+              <Card className="overflow-hidden">
+                {finished.length === 0 ? (
+                  <p className="ruling px-4 py-10 text-center text-sm text-[var(--ink-3)]">
+                    No results yet. Scores appear here once games finish.
+                  </p>
+                ) : (
+                  [...finished]
+                    .reverse()
+                    .slice(0, 6)
+                    .map((m) => {
+                      const home = teamMap.get(m.homeTeamId);
+                      const away = teamMap.get(m.awayTeamId);
+                      if (!home || !away) return null;
+                      return (
+                        <div
+                          key={m.id}
+                          className="flex items-center gap-2.5 border-b border-[var(--rule)] px-4 py-3 last:border-0"
+                        >
+                          <TeamCrest team={home} size={26} />
+                          <span className="flex-1 truncate text-right text-sm font-semibold text-[var(--ink)]">
+                            {home.name}
+                          </span>
+                          <span className="shrink-0 rounded-md bg-white/10 px-2.5 py-1 text-sm font-black tabular-nums text-[var(--ink)]">
+                            {m.homeScore} – {m.awayScore}
+                          </span>
+                          <span className="flex-1 truncate text-sm font-semibold text-[var(--ink)]">
+                            {away.name}
+                          </span>
+                          <TeamCrest team={away} size={26} />
+                        </div>
+                      );
+                    })
+                )}
+              </Card>
+            </section>
+
+            <section>
+              <SectionHeading title="Standings" eyebrow="Table" />
+              <Card className="overflow-hidden">
+                <StandingsTable standings={standings} />
+              </Card>
+            </section>
+          </div>
+        </>
+      ) : null}
 
       {photoPreview.length > 0 ? (
         <section className="mt-12">
           <SectionHeading
             title="Photos"
-            eyebrow="Memories"
+            eyebrow={featuredTournament ? "Memories" : "From the event"}
             action={
               <Link
-                href={`/tournaments/${featured.slug}#memories`}
+                href={photoHref}
                 className="text-sm font-semibold text-[var(--pitch)] hover:underline"
               >
-                View album
+                {featuredTournament ? "View album" : "View event"}
               </Link>
             }
           />
@@ -241,19 +344,26 @@ export default async function HomePage() {
             {photoPreview.map((photo) => (
               <Link
                 key={photo.id}
-                href={`/tournaments/${featured.slug}?photo=${photo.id}`}
+                href={
+                  featuredTournament
+                    ? `/tournaments/${featuredTournament.slug}?photo=${photo.id}`
+                    : `/events/${featuredEvent!.slug}`
+                }
                 className="group relative block aspect-[4/3] overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pitch)]"
               >
                 <Image
                   src={photo.url}
-                  alt={photo.caption ?? "Tournament memory"}
+                  alt={photo.caption ?? "Event photo"}
                   fill
                   sizes="(max-width: 640px) 50vw, 240px"
                   className="object-cover transition duration-300 group-hover:scale-105"
                 />
-                <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                <span
+                  aria-hidden
+                  className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"
+                />
                 <span className="absolute inset-x-2 bottom-2 line-clamp-1 text-xs font-semibold text-white">
-                  {photo.caption ?? "Match day"}
+                  {photo.caption ?? (featuredTournament ? "Match day" : "Event photo")}
                 </span>
               </Link>
             ))}
@@ -261,21 +371,49 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {visible.length > 1 ? (
+      {otherTournaments.length > 0 ? (
         <section className="mt-12">
-          <SectionHeading title="More tournaments" eyebrow="Archive" />
+          <SectionHeading title="Cups" eyebrow="Tournaments" />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {visible.slice(1).map((t) => (
+            {otherTournaments.map((t) => (
               <Link key={t.id} href={`/tournaments/${t.slug}`}>
                 <Card className="h-full p-5 transition hover:border-[var(--pitch)]/50">
-                  <Stamp tone={statusTone(t.status)}>
-                    {statusLabel(t.status)}
-                  </Stamp>
+                  <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
                   <h3 className="mt-3 font-bold text-[var(--ink)]">{t.name}</h3>
                   <p className="mt-1 text-xs text-[var(--ink-3)]">
                     {t.venue ? `${t.venue} · ` : ""}
                     {t.startDate ? formatDate(t.startDate) : "Date TBC"}
                   </p>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {otherEvents.length > 0 ? (
+        <section className="mt-12">
+          <SectionHeading title="Events" eyebrow="Gatherings" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {otherEvents.map((event) => (
+              <Link key={event.id} href={`/events/${event.slug}`}>
+                <Card className="h-full p-5 transition hover:border-[var(--pitch)]/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
+                    <span className="text-sm font-semibold text-[var(--pitch)]">
+                      from {formatNaira(event.price)}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-bold text-[var(--ink)]">{event.name}</h3>
+                  <p className="mt-1 text-xs text-[var(--ink-3)]">
+                    {event.venue ? `${event.venue} · ` : ""}
+                    {event.startsAt ? formatDate(event.startsAt) : "Date TBC"}
+                  </p>
+                  {event.description ? (
+                    <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[var(--ink-2)]">
+                      {event.description}
+                    </p>
+                  ) : null}
                 </Card>
               </Link>
             ))}

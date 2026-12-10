@@ -40,7 +40,7 @@ export function AdminTabs({
       <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div
           role="tablist"
-          aria-label="Tournament admin sections"
+          aria-label="Organiser admin sections"
           className="min-w-0 flex-1 overflow-x-auto"
         >
           <div className="flex min-w-max gap-1 border-b border-[var(--rule)] pb-px">

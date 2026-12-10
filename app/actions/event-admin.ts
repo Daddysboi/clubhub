@@ -4,7 +4,7 @@ import { revalidatePath, refresh as refreshCurrentRoute } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/db/auth";
-import { communityEvents, eventRegistrations } from "@/lib/db/schema";
+import { communityEvents, eventRegistrations, tournaments } from "@/lib/db/schema";
 import { getEventById } from "@/lib/db/queries";
 import { isUuid } from "@/lib/format";
 import { firstError, gatheringSchema, paymentStatusSchema } from "@/lib/validation";
@@ -18,6 +18,7 @@ function toInstant(value: string | null): Date | null {
 
 function refreshAdminEvent(id?: string | null) {
   refreshCurrentRoute();
+  revalidatePath("/");
   revalidatePath("/admin");
   revalidatePath("/events", "layout");
   revalidatePath("/players");
@@ -63,6 +64,13 @@ export async function saveEvent(_prev: ActionState, formData: FormData): Promise
     return { ok: false, message: "That URL slug is already used." };
   }
 
+  const featured = formData.get("featured") === "on" || formData.get("featured") === "true";
+  if (featured) {
+    // The home banner belongs to one item, whichever table it lives in.
+    await db.update(tournaments).set({ featured: false }).where(eq(tournaments.featured, true));
+    await db.update(communityEvents).set({ featured: false }).where(eq(communityEvents.featured, true));
+  }
+
   const values = {
     name: data.name,
     slug: data.slug.toLowerCase(),
@@ -77,6 +85,7 @@ export async function saveEvent(_prev: ActionState, formData: FormData): Promise
     accountName: data.accountName || null,
     accountNumber: data.accountNumber || null,
     paymentNote: data.paymentNote || null,
+    featured,
   };
 
   if (id) {

@@ -99,6 +99,42 @@ export function Field({
   );
 }
 
+/** Single boolean setting with its label and hint in one tap target. */
+export function CheckboxField({
+  id,
+  name,
+  label,
+  hint,
+  defaultChecked,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  hint?: string;
+  defaultChecked?: boolean;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--rule)] bg-[var(--paper)]/50 p-3"
+    >
+      <input
+        id={id}
+        name={name}
+        type="checkbox"
+        defaultChecked={defaultChecked}
+        className="mt-0.5 size-4 shrink-0 rounded border-[var(--rule-strong)] accent-[var(--pitch)]"
+      />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-[var(--ink)]">{label}</span>
+        {hint ? (
+          <span className="mt-0.5 block text-xs leading-snug text-[var(--ink-3)]">{hint}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
 /** Radio group rendered as large tap targets — the position picker. */
 export function ChoiceCards({
   name,

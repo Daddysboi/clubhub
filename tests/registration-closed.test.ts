@@ -13,7 +13,9 @@ function source(path: string): string {
 describe("completed tournament registration", () => {
   it("hides the home hero entry point once the featured cup is no longer live", () => {
     const home = source("app/page.tsx");
-    expect(home).toMatch(/\{featuredLive \? \(\s*<Link href=\{`\/join\/\$\{featured\.slug\}`\}/);
+    expect(home).toMatch(
+      /\{featuredLive \? \(\s*<Link href=\{`\/join\/\$\{featuredTournament\.slug\}`\}/,
+    );
     expect(home).toMatch(/:\s*\(\s*<Button block variant="secondary" disabled>/);
     expect(home).toContain("Registration closed");
   });

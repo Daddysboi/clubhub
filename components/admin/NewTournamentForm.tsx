@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { CheckboxField, Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { saveTournament } from "@/app/actions/admin";
 import { slugify } from "@/lib/format";
@@ -102,6 +102,15 @@ export function NewTournamentForm() {
               placeholder="What is this competition? When does it kick off?"
             />
           </Field>
+        </div>
+
+        <div className="sm:col-span-2">
+          <CheckboxField
+            id="tournament-featured"
+            name="featured"
+            label="Feature on home page"
+            hint="Only one tournament or event is featured at a time."
+          />
         </div>
 
         {state.message ? (

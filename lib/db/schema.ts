@@ -11,6 +11,7 @@ import {
   integer,
   timestamp,
   date,
+  boolean,
   primaryKey,
   index,
   uniqueIndex,
@@ -90,6 +91,8 @@ export const tournaments = pgTable(
     status: text("status").notNull().default("draft"),
     bannerUrl: text("banner_url"),
     winnerTeamId: uuid("winner_team_id"),
+    /** One item owns the home banner; the actions clear the other table. */
+    featured: boolean("featured").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -330,12 +333,14 @@ export const communityEvents = pgTable(
     status: text("status").notNull().default("draft"),
     /** NULL means no cap. Counts include the registering person plus guests. */
     capacity: integer("capacity"),
-    /** Ticket amount in naira. */
+    /** Minimum payment per ticket in naira; guests may pay more. */
     price: integer("price").notNull().default(0),
     bankName: text("bank_name"),
     accountName: text("account_name"),
     accountNumber: text("account_number"),
     paymentNote: text("payment_note"),
+    /** One item owns the home banner; the actions clear the other table. */
+    featured: boolean("featured").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -380,6 +385,8 @@ export const eventRegistrations = pgTable(
       .references(() => people.id, { onDelete: "cascade" }),
     /** Includes the registering person, so 1 means one ticket. */
     guestCount: integer("guest_count").notNull().default(1),
+    /** Amount the guest says they transferred; checked against the event floor. */
+    amountPaid: integer("amount_paid"),
     note: text("note"),
     paymentStatus: text("payment_status").notNull().default("unverified"),
     /** Path inside the PRIVATE event-receipts bucket, never a public URL. */
@@ -397,6 +404,10 @@ export const eventRegistrations = pgTable(
       sql`${t.paymentStatus} in ('unverified','verified','rejected')`,
     ),
     check("event_registrations_guest_count_check", sql`${t.guestCount} between 1 and 20`),
+    check(
+      "event_registrations_amount_paid_check",
+      sql`${t.amountPaid} is null or ${t.amountPaid} >= 0`,
+    ),
   ],
 );
 

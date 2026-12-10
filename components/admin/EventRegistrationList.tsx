@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { setEventPaymentStatus } from "@/app/actions/event-admin";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Stamp } from "@/components/ui/card";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatNaira } from "@/lib/format";
 import { paymentLabel, paymentTone } from "@/lib/tones";
 import { cn } from "@/lib/cn";
 
@@ -13,6 +13,7 @@ export type AdminEventRegistration = {
   fullName: string;
   phone: string;
   guestCount: number;
+  amountPaid: number | null;
   note: string | null;
   paymentStatus: string;
   createdAt: string | Date;
@@ -52,7 +53,8 @@ function RegistrationRow({ row }: { row: AdminEventRegistration }) {
           <p className="mt-0.5 text-sm text-[var(--ink-2)]">{row.phone}</p>
           <p className="mt-0.5 text-xs text-[var(--ink-3)]">
             {row.guestCount} {row.guestCount === 1 ? "ticket" : "tickets"} ·{" "}
-            {formatDateTime(row.createdAt)}
+            {row.amountPaid === null ? "Amount not recorded" : `Paid ${formatNaira(row.amountPaid)}`}{" "}
+            · {formatDateTime(row.createdAt)}
           </p>
         </div>
         <Stamp tone={paymentTone(row.paymentStatus)}>{paymentLabel(row.paymentStatus)}</Stamp>

@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { saveEvent } from "@/app/actions/event-admin";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { CheckboxField, Field, Input, Select, Textarea } from "@/components/ui/input";
 import { localInputToIso, slugify, toLocalInputValue } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -24,6 +24,7 @@ type InitialEvent = {
   accountName: string | null;
   accountNumber: string | null;
   paymentNote: string | null;
+  featured: boolean;
 };
 
 /** Create or edit a non-tournament event. Bank details live on the event so
@@ -149,7 +150,13 @@ export function NewEventForm({ initial }: { initial?: InitialEvent | null }) {
           />
         </Field>
 
-        <Field label="Ticket price (₦)" htmlFor="event-price" required error={state.fieldErrors?.price?.[0]}>
+        <Field
+          label="Minimum per ticket (₦)"
+          htmlFor="event-price"
+          hint="Guests can pay more. The minimum multiplies by the number of tickets they book."
+          required
+          error={state.fieldErrors?.price?.[0]}
+        >
           <Input
             id="event-price"
             name="price"
@@ -159,6 +166,16 @@ export function NewEventForm({ initial }: { initial?: InitialEvent | null }) {
             required
           />
         </Field>
+
+        <div className="sm:col-span-2">
+          <CheckboxField
+            id="event-featured"
+            name="featured"
+            label="Feature on home page"
+            hint="Only one tournament or event is featured at a time."
+            defaultChecked={initial?.featured ?? false}
+          />
+        </div>
 
         <div className="sm:col-span-2 grid gap-5 sm:grid-cols-2">
           <Field label="Bank name" htmlFor="event-bank" error={state.fieldErrors?.bankName?.[0]}>

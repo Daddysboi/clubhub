@@ -1,22 +1,28 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { registerForEvent } from "@/app/actions/event-registration";
 import { Button } from "@/components/ui/button";
 import { Card, Stamp } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { RECEIPT_ACCEPT } from "@/lib/receipts";
+import { formatNaira } from "@/lib/format";
+import { minimumEventPayment } from "@/lib/event-payment";
 import { cn } from "@/lib/cn";
 
 export function EventRegistrationForm({
   eventId,
   eventName,
+  minimumPerTicket,
 }: {
   eventId: string;
   eventName: string;
+  minimumPerTicket: number;
 }) {
   const [state, formAction] = useActionState(registerForEvent, { ok: false });
+  const [guestCount, setGuestCount] = useState(1);
+  const minimumTotal = minimumEventPayment(minimumPerTicket, guestCount);
 
   if (state.ok) {
     return (
@@ -94,9 +100,34 @@ export function EventRegistrationForm({
             type="number"
             min={1}
             max={20}
-            defaultValue={1}
+            value={guestCount}
+            onChange={(event) =>
+              setGuestCount(Math.min(20, Math.max(1, Number(event.target.value) || 1)))
+            }
             required
             aria-invalid={Boolean(state.fieldErrors?.guestCount)}
+          />
+        </Field>
+
+        <Field
+          label="Amount paid (₦)"
+          htmlFor="amountPaid"
+          required
+          hint={`Minimum ${formatNaira(minimumTotal)} for ${guestCount} ${
+            guestCount === 1 ? "ticket" : "tickets"
+          }. You may pay more.`}
+          error={state.fieldErrors?.amountPaid?.[0]}
+        >
+          <Input
+            id="amountPaid"
+            name="amountPaid"
+            type="number"
+            inputMode="numeric"
+            min={minimumTotal}
+            step={1}
+            placeholder={String(minimumTotal || 0)}
+            required
+            aria-invalid={Boolean(state.fieldErrors?.amountPaid)}
           />
         </Field>
 

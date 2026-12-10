@@ -9,7 +9,8 @@ import {
   findPersonByPhone,
   getEventById,
 } from "@/lib/db/queries";
-import { normalisePhone } from "@/lib/format";
+import { formatNaira, normalisePhone } from "@/lib/format";
+import { minimumEventPayment } from "@/lib/event-payment";
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/db/supabase";
 import {
   detectReceiptExtension,
@@ -42,6 +43,7 @@ export async function registerForEvent(
     fullName: String(formData.get("fullName") ?? ""),
     phone: String(formData.get("phone") ?? ""),
     guestCount: String(formData.get("guestCount") ?? "1"),
+    amountPaid: String(formData.get("amountPaid") ?? ""),
     note: String(formData.get("note") ?? ""),
   });
   if (!parsed.success) {
@@ -81,6 +83,16 @@ export async function registerForEvent(
       message: `Only ${remaining} ${remaining === 1 ? "ticket" : "tickets"} left. Reduce the number of guests.`,
       fieldErrors: { guestCount: [`Only ${remaining} left.`] },
     };
+  }
+
+  // The organiser sets a floor, not a fixed price. Paying more is allowed, but
+  // the guest cannot claim less than the floor for the tickets they booked.
+  const minimum = minimumEventPayment(event.price, data.guestCount);
+  if (data.amountPaid < minimum) {
+    const message = `Pay at least ${formatNaira(minimum)} for ${data.guestCount} ${
+      data.guestCount === 1 ? "ticket" : "tickets"
+    }.`;
+    return { ok: false, message, fieldErrors: { amountPaid: [message] } };
   }
 
   const receipt = formData.get("receipt");
@@ -135,6 +147,7 @@ export async function registerForEvent(
       eventId: event.id,
       personId,
       guestCount: data.guestCount,
+      amountPaid: data.amountPaid,
       note: data.note || null,
       paymentStatus: "unverified",
       receiptPath: path,

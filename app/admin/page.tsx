@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getCurrentAdmin } from "@/lib/db/auth";
 import { AdminLogin } from "@/components/AdminLogin";
 import { SignOutButton } from "@/components/SignOutButton";
-import { NewTournamentForm } from "@/components/admin/NewTournamentForm";
+import { AdminCreate } from "@/components/admin/AdminCreate";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { AdminAllPlayers } from "@/components/admin/AdminAllPlayers";
 import { AdminEvents } from "@/components/admin/AdminEvents";
@@ -99,13 +99,8 @@ export default async function AdminPage({
           {
             id: "create",
             label: "Create",
-            hint: "Start a new competition",
-            content: (
-              <section>
-                <SectionHeading title="New tournament" eyebrow="Create" />
-                <NewTournamentForm />
-              </section>
-            ),
+            hint: "Tournament or event",
+            content: <AdminCreate />,
           },
         ]}
       />
@@ -114,7 +109,14 @@ export default async function AdminPage({
 }
 
 type Stat = {
-  tournament: { id: string; name: string; slug: string; status: string; startDate: string | null };
+  tournament: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    startDate: string | null;
+    featured: boolean;
+  };
   teamCount: number;
   matchCount: number;
   playerCount: number;
@@ -166,7 +168,10 @@ function TournamentTable({ stats }: { stats: Stat[] }) {
                   </span>
                 </th>
                 <td className="px-4 py-3">
-                  <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
+                    {t.featured ? <Stamp tone="pitch">Featured</Stamp> : null}
+                  </div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-[var(--ink-2)]">
                   {t.startDate ? formatDate(t.startDate) : "No date"}
@@ -202,7 +207,10 @@ function TournamentTable({ stats }: { stats: Stat[] }) {
               href={`/admin/tournaments/${t.id}`}
               className="min-w-0 flex-1 rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pitch)]/50"
             >
-              <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
+                {t.featured ? <Stamp tone="pitch">Featured</Stamp> : null}
+              </span>
               <span className="mt-2 block font-semibold text-[var(--ink)]">{t.name}</span>
               <span className="mt-0.5 block text-xs text-[var(--ink-3)]">
                 {t.startDate ? formatDate(t.startDate) : "No date"} · /{t.slug}

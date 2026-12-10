@@ -417,13 +417,22 @@ create table if not exists public.events (
   status                 text not null default 'draft'
                            check (status in ('draft','live','done')),
   capacity               integer check (capacity is null or capacity >= 1),
+  -- Minimum per ticket, not a fixed price: guests may pay more.
   price                  integer not null default 0 check (price >= 0),
   bank_name              text,
   account_name           text,
   account_number         text,
   payment_note           text,
+  featured               boolean not null default false,
   created_at             timestamptz not null default now()
 );
+
+-- One item owns the home banner. The app clears the other table when an
+-- organiser features a cup or event; these partial indexes keep the lookup cheap.
+alter table public.tournaments add column if not exists featured boolean not null default false;
+alter table public.events add column if not exists featured boolean not null default false;
+create index if not exists tournaments_featured_idx on public.tournaments(featured) where featured;
+create index if not exists events_featured_idx on public.events(featured) where featured;
 
 create table if not exists public.people (
   id         uuid primary key default gen_random_uuid(),
@@ -442,6 +451,7 @@ create table if not exists public.event_registrations (
   event_id       uuid not null references public.events(id) on delete cascade,
   person_id      uuid not null references public.people(id) on delete cascade,
   guest_count    integer not null default 1 check (guest_count between 1 and 20),
+  amount_paid    integer check (amount_paid is null or amount_paid >= 0),
   note           text,
   payment_status text not null default 'unverified'
                    check (payment_status in ('unverified','verified','rejected')),
@@ -451,6 +461,8 @@ create table if not exists public.event_registrations (
   created_at     timestamptz not null default now(),
   unique (event_id, person_id)
 );
+alter table public.event_registrations
+  add column if not exists amount_paid integer;
 create index if not exists event_registrations_event_idx
   on public.event_registrations(event_id);
 create index if not exists event_registrations_person_idx
@@ -478,6 +490,10 @@ begin
   alter table public.event_registrations drop constraint if exists event_registrations_guest_count_check;
   alter table public.event_registrations add constraint event_registrations_guest_count_check
     check (guest_count between 1 and 20);
+
+  alter table public.event_registrations drop constraint if exists event_registrations_amount_paid_check;
+  alter table public.event_registrations add constraint event_registrations_amount_paid_check
+    check (amount_paid is null or amount_paid >= 0);
 exception
   when duplicate_object then null;
 end $$;

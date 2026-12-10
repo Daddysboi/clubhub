@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { NewEventForm } from "./NewEventForm";
 import { EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
 import { formatDate, formatNaira } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
@@ -13,19 +12,20 @@ type EventRow = {
   capacity: number | null;
   price: number;
   ticketCount: number;
+  featured: boolean;
 };
 
-/** Events overview plus the create form. Payment details are edited on each
- *  event's own page, together with its registration list. */
+/** Events overview. Creation lives in the Create tab; payment details and the
+ *  registration list live on each event's own page. */
 export function AdminEvents({ events }: { events: EventRow[] }) {
   return (
-    <div className="space-y-8">
+    <div>
       <section>
         <SectionHeading title="Events" eyebrow="Manage" />
         {events.length === 0 ? (
           <EmptyState
             title="No events yet"
-            hint="Create one below, add bank details, then publish its registration page."
+            hint="Create your first event from the Create tab, add bank details, then publish its registration page."
           />
         ) : (
           <div className="overflow-hidden rounded-xl border border-[var(--rule)]">
@@ -36,7 +36,7 @@ export function AdminEvents({ events }: { events: EventRow[] }) {
                   <th scope="col" className="px-4 py-3 font-semibold">Status</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Date</th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">Tickets</th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">Price</th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">Min. price</th>
                 </tr>
               </thead>
               <tbody>
@@ -54,7 +54,10 @@ export function AdminEvents({ events }: { events: EventRow[] }) {
                       </span>
                     </th>
                     <td className="px-4 py-3">
-                      <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
+                        {event.featured ? <Stamp tone="pitch">Featured</Stamp> : null}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-[var(--ink-2)]">
                       {formatDate(event.startsAt)}
@@ -72,16 +75,6 @@ export function AdminEvents({ events }: { events: EventRow[] }) {
             </table>
           </div>
         )}
-      </section>
-
-      <section>
-        <SectionHeading title="New event" eyebrow="Create" />
-        <div>
-          <p className="mb-4 text-sm text-[var(--ink-2)]">
-            Parties and gatherings are separate from cups — no teams, fixtures or standings.
-          </p>
-          <NewEventForm />
-        </div>
       </section>
     </div>
   );

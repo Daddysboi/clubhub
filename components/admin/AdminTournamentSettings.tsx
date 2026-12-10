@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { CheckboxField, Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Card, SectionHeading, Stamp } from "@/components/ui/card";
 import { TeamCrest } from "@/components/TeamCrest";
 import { deleteTournamentForm, saveTournament, setWinnerForm } from "@/app/actions/admin";
@@ -100,6 +100,14 @@ export function AdminTournamentSettings({
                 defaultValue={tournament.description ?? ""}
               />
             </Field>
+
+            <CheckboxField
+              id="tFeatured"
+              name="featured"
+              label="Feature on home page"
+              hint="Only one tournament or event is featured at a time."
+              defaultChecked={tournament.featured}
+            />
 
             {state.message ? (
               <Stamp tone={state.ok ? "pitch" : "live"}>{state.message}</Stamp>
