@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { registerForEvent } from "@/app/actions/event-registration";
 import { Button } from "@/components/ui/button";
-import { Card, Stamp } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { RECEIPT_ACCEPT } from "@/lib/receipts";
 import { formatNaira } from "@/lib/format";
@@ -24,26 +24,7 @@ export function EventRegistrationForm({
   const minimum = minimumEventPayment(minimumAmount);
 
   if (state.ok) {
-    return (
-      <Card className="p-8 text-center">
-        <Stamp tone="pitch">Submitted</Stamp>
-        <h2 className="mt-4 text-2xl font-bold text-[var(--ink)]">We&apos;ve got your details.</h2>
-        <p className="mt-2 text-[var(--ink-2)]">
-          Your place for {eventName} is registered. The organiser will check your receipt and
-          confirm payment.
-        </p>
-        <p className="mt-3 text-sm text-[var(--ink-3)]">
-          Your phone number is stored for the organiser only and is never shown on the site.
-        </p>
-        <Button
-          variant="secondary"
-          className="mt-6"
-          onClick={() => window.location.reload()}
-        >
-          Register another person
-        </Button>
-      </Card>
-    );
+    return <EventRegistrationSuccess eventName={eventName} />;
   }
 
   return (
@@ -152,5 +133,37 @@ function SubmitButton() {
     <Button type="submit" block disabled={pending}>
       {pending ? "Submitting…" : "Submit registration"}
     </Button>
+  );
+}
+
+/**
+ * The post-registration screen: just a big green tick. It is also rendered by
+ * the event page for `?preview=success`, so the organiser can check the UI
+ * without making a real registration or payment.
+ */
+export function EventRegistrationSuccess({
+  eventName,
+  showAction = true,
+}: {
+  eventName: string;
+  showAction?: boolean;
+}) {
+  return (
+    <Card className="p-10 text-center">
+      <div role="status" aria-label={`Registered for ${eventName}`}>
+        <span aria-hidden className="text-7xl leading-none">
+          ✅
+        </span>
+      </div>
+      {showAction ? (
+        <Button
+          variant="secondary"
+          className="mt-8"
+          onClick={() => window.location.reload()}
+        >
+          Register another person
+        </Button>
+      ) : null}
+    </Card>
   );
 }

@@ -152,6 +152,10 @@ describe("event storage contract", () => {
     expect(form).not.toContain('name="guestCount"');
     expect(form).not.toContain('name="note"');
     expect(form).not.toContain("minimumPerTicket");
+    expect(form).not.toContain("We've got your details");
+    expect(form).not.toContain("organiser will check your receipt");
+    expect(form).not.toContain("phone number is stored for the organiser only");
+    expect(form).toContain("✅");
 
     const page = source("app/events/[slug]/page.tsx");
     expect(page).not.toContain("Minimum per ticket");
@@ -160,6 +164,8 @@ describe("event storage contract", () => {
     expect(page).not.toContain("Register your place");
     expect(page).not.toContain("scales with the number of tickets");
     expect(page).not.toContain("Pay first, then upload your transfer receipt");
+    expect(page).toContain('query.preview === "success"');
+    expect(page).toContain("<EventRegistrationSuccess eventName={event.name} showAction={false} />");
   });
 
   it("lets an admin publish photos to a public bucket", () => {

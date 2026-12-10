@@ -3,7 +3,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eventTicketCount, getEventBySlug, getEventPhotos } from "@/lib/db/queries";
 import { EventPhotoGallery } from "@/components/events/EventPhotoGallery";
-import { EventRegistrationForm } from "@/components/events/EventRegistrationForm";
+import {
+  EventRegistrationForm,
+  EventRegistrationSuccess,
+} from "@/components/events/EventRegistrationForm";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
 import { formatDateTime, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
@@ -24,8 +27,16 @@ export async function generateMetadata({
   };
 }
 
-export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
+  const query = await searchParams;
+  const previewSuccess = query.preview === "success";
   const event = await getEventBySlug(slug);
   if (!event || event.status === "draft") notFound();
 
@@ -84,7 +95,9 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </Card>
 
         <div id="register" className="scroll-mt-24">
-          {registrationOpen ? (
+          {previewSuccess ? (
+            <EventRegistrationSuccess eventName={event.name} showAction={false} />
+          ) : registrationOpen ? (
             <EventRegistrationForm
               eventId={event.id}
               eventName={event.name}
