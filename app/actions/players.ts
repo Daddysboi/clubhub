@@ -4,7 +4,8 @@ import { revalidatePath, refresh as refreshCurrentRoute } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/db/auth";
-import { players, tournaments } from "@/lib/db/schema";
+import { players, matches, tournaments } from "@/lib/db/schema";
+import { tournamentIsComplete } from "@/lib/tournament-status";
 import { findDuplicatePlayer } from "@/lib/db/queries";
 import { isUuid } from "@/lib/format";
 import { classifyDuplicate, firstError, signupSchema } from "@/lib/validation";
@@ -69,7 +70,7 @@ async function registerPlayer(formData: FormData): Promise<ActionState> {
 
   if (tournamentId) {
     const exists = await db
-      .select({ id: tournaments.id, status: tournaments.status })
+      .select({ id: tournaments.id, status: tournaments.status, format: tournaments.format })
       .from(tournaments)
       .where(eq(tournaments.id, tournamentId))
       .limit(1);
@@ -77,6 +78,15 @@ async function registerPlayer(formData: FormData): Promise<ActionState> {
     // A draft cup has no public page, and a finished cup must not quietly keep
     // accepting names through a reused form action.
     if (exists[0].status !== "live") {
+      return { ok: false, message: "Registration for this tournament is closed." };
+    }
+    // Belt and braces: a cup whose final has been played is over even if the
+    // status row has not caught up yet.
+    const matchList = await db
+      .select({ stage: matches.stage, status: matches.status })
+      .from(matches)
+      .where(eq(matches.tournamentId, tournamentId));
+    if (tournamentIsComplete(matchList, exists[0].format)) {
       return { ok: false, message: "Registration for this tournament is closed." };
     }
   }

@@ -9,6 +9,7 @@ import { communityEvents, matchEvents, matches, players, teamPlayers, teams, tou
 import { isUuid } from "@/lib/format";
 import { computeStandings, roundRobinPairings } from "@/lib/standings";
 import { formatLabel } from "@/lib/stages";
+import { finalWinnerId, tournamentIsComplete } from "@/lib/tournament-status";
 import {
   assignSchema,
   roleSchema,
@@ -856,8 +857,40 @@ export async function updateScore(_prev: ActionState, formData: FormData): Promi
     .set({ homeScore: data.homeScore, awayScore: data.awayScore, status: data.status })
     .where(eq(matches.id, data.matchId));
 
+  // A played final is the end of the cup. Without this the tournament stayed
+  // "live" until the organiser separately declared a champion, so the public
+  // page kept offering registration after the last whistle.
+  const [matchList, tournament] = await Promise.all([
+    db
+      .select({
+        stage: matches.stage,
+        status: matches.status,
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+        homeScore: matches.homeScore,
+        awayScore: matches.awayScore,
+      })
+      .from(matches)
+      .where(eq(matches.tournamentId, existing[0].tournamentId)),
+    getTournamentById(existing[0].tournamentId),
+  ]);
+  const completed =
+    tournament?.status === "live" && tournamentIsComplete(matchList, tournament.format);
+  if (completed) {
+    // A decided final also names the champion; a drawn one waits for the
+    // organiser to declare a winner (penalties are not in the score).
+    const winnerTeamId = tournament.winnerTeamId ?? finalWinnerId(matchList);
+    await db
+      .update(tournaments)
+      .set({ status: "done", ...(winnerTeamId ? { winnerTeamId } : {}) })
+      .where(eq(tournaments.id, tournament.id));
+  }
+
   refresh(existing[0].tournamentId);
-  return { ok: true, message: "Score saved" };
+  return {
+    ok: true,
+    message: completed ? "Score saved — the final fixture is in, so the cup is completed." : "Score saved",
+  };
 }
 
 export async function deleteMatch(_prev: ActionState, formData: FormData): Promise<ActionState> {

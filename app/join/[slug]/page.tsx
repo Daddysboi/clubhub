@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getTournamentBySlug } from "@/lib/db/queries";
+import { getPlayersForTournament, getTournamentBySlug, getTournamentMatches } from "@/lib/db/queries";
 import { SignupForm } from "@/components/SignupForm";
 import { Card, SectionHeading } from "@/components/ui/card";
 import { signupPlayer } from "@/app/actions/players";
 import { PlayerRow } from "@/components/PlayerRow";
-import { getPlayersForTournament } from "@/lib/db/queries";
+import { tournamentIsComplete } from "@/lib/tournament-status";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,11 @@ export default async function JoinTournamentPage({
   // Draft cups have no public page; completed cups no longer accept entries.
   if (!tournament || tournament.status !== "live") notFound();
 
-  const roster = await getPlayersForTournament(tournament.id);
+  const [roster, matchList] = await Promise.all([
+    getPlayersForTournament(tournament.id),
+    getTournamentMatches(tournament.id),
+  ]);
+  if (tournamentIsComplete(matchList, tournament.format)) notFound();
 
   return (
     <div className="mx-auto max-w-xl px-4 py-10">

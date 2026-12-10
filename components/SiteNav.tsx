@@ -8,7 +8,6 @@ import { cn } from "@/lib/cn";
 const LINKS = [
   { href: "/", label: "Home" },
   { href: "/tournaments", label: "Cups" },
-  { href: "/players", label: "Players" },
   { href: "/join", label: "Join" },
   { href: "/admin", label: "Admin" },
 ] as const;
@@ -81,7 +80,7 @@ export function SiteNav() {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--rule)] bg-[var(--surface-a85)] pb-safe backdrop-blur sm:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-4">
           {LINKS.map((link) => {
             const active = isActive(pathname, link.href);
             return (

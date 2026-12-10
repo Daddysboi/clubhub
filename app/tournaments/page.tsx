@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { getMemoryCountsByTournament, listTournaments } from "@/lib/db/queries";
+import { getMemoryCountsByTournament, getTournamentMatches, listTournaments } from "@/lib/db/queries";
 import { Card, EmptyState, Stamp, StatusSpine } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { statusLabel, statusTone, toneClasses } from "@/lib/tones";
+import { effectiveTournamentStatus } from "@/lib/tournament-status";
 import type { Tournament } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +15,22 @@ export default async function TournamentsPage() {
     getMemoryCountsByTournament(),
   ]);
   const visible = all.filter((t) => t.status !== "draft");
-  const live = visible.filter((t) => t.status === "live");
-  const archived = visible.filter((t) => t.status !== "live");
+  // Same derivation as the home page: a played final ends the cup even if the
+  // stored status has not caught up, so it lands under "All cups", not "Live".
+  const liveMatchLists = await Promise.all(
+    visible
+      .filter((t) => t.status === "live")
+      .map(async (t) => ({ id: t.id, matches: await getTournamentMatches(t.id) })),
+  );
+  const matchesByTournament = new Map(liveMatchLists.map(({ id, matches }) => [id, matches]));
+  const display = visible.map((tournament) => {
+    const matches = matchesByTournament.get(tournament.id);
+    if (!matches) return tournament;
+    const status = effectiveTournamentStatus(tournament, matches);
+    return status === tournament.status ? tournament : { ...tournament, status };
+  });
+  const live = display.filter((t) => t.status === "live");
+  const archived = display.filter((t) => t.status !== "live");
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-12 pt-8 sm:pt-10">

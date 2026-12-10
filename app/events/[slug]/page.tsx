@@ -90,10 +90,10 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           ) : null}
         </Card>
 
-        <div>
+        <div id="register" className="scroll-mt-24">
           <SectionHeading
             title="Register your place"
-            eyebrow="Guest details"
+            eyebrow={`Guest details · ${event.name}`}
             action={
               registrationOpen ? <Stamp tone="pitch">Open</Stamp> : <Stamp>Closed</Stamp>
             }

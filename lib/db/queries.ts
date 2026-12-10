@@ -292,15 +292,17 @@ export async function getTournamentPlayers(tournamentId: string) {
 }
 
 /**
- * Public roster: never selects phone, and never includes a player who has not
- * been put in a squad.
+ * Public roster for one competition: never selects phone, and never includes
+ * a player who has not been put in a squad.
  *
- * The inner join is the privacy boundary. An open `/join` form means anyone can
- * submit a name, and a left join would publish every one of those submissions on
- * the public players page before an organiser has looked at them. Only players
+ * The tournament scope is required, not optional — players belong to a cup,
+ * so the roster is only ever read inside that cup's context. The inner join
+ * is the privacy boundary. An open `/join` form means anyone can submit a
+ * name, and a left join would publish every one of those submissions on the
+ * public players page before an organiser has looked at them. Only players
  * attached to a team are part of a competition's public record.
  */
-export async function getPublicPlayers(tournamentId?: string) {
+export async function getPublicPlayers(tournamentId: string) {
   // Draft cups have no public page; their squads must not leak through search
   // or the public roster either.
   const base = db
@@ -318,12 +320,9 @@ export async function getPublicPlayers(tournamentId?: string) {
     .innerJoin(teamPlayers, eq(teamPlayers.playerId, players.id))
     .innerJoin(tournaments, eq(tournaments.id, players.tournamentId));
 
-  const conditions = [ne(tournaments.status, "draft")];
-  if (tournamentId) conditions.push(eq(players.tournamentId, tournamentId));
-
-  return base.where(and(...conditions)).orderBy(
-    tournamentId ? asc(players.fullName) : desc(players.createdAt),
-  );
+  return base
+    .where(and(ne(tournaments.status, "draft"), eq(players.tournamentId, tournamentId)))
+    .orderBy(asc(players.fullName));
 }
 
 /** Duplicate check: case-insensitive match on full name OR nickname in the same scope. */
@@ -379,13 +378,16 @@ export async function getStandings(tournamentId: string): Promise<Standings> {
  * Inner join, same privacy boundary as `getPublicPlayers`: search must not
  * become a way to enumerate players who have not been placed in a squad.
  */
-export async function searchPlayers(query: string, scope?: string, limit = 50) {
+export async function searchPlayers(query: string, scope: string, limit = 50) {
   const q = query.trim();
   if (!q) return getPublicPlayers(scope);
 
   const pattern = likeContains(q);
-  const conditions = [ilike(players.fullName, pattern), ne(tournaments.status, "draft")];
-  if (scope) conditions.push(eq(players.tournamentId, scope));
+  const conditions = [
+    ilike(players.fullName, pattern),
+    ne(tournaments.status, "draft"),
+    eq(players.tournamentId, scope),
+  ];
 
   return db
     .select({

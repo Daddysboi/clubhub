@@ -23,6 +23,7 @@ import { formatDateTime } from "@/lib/format";
 import { bestAttackGrouped, bestDefenceGrouped, groupTopScorers } from "@/lib/stats";
 import { statusLabel, statusTone } from "@/lib/tones";
 import { formatLabel, stageLabel, stageOrder } from "@/lib/stages";
+import { finalWinnerId, tournamentIsComplete } from "@/lib/tournament-status";
 import type { Match, Player, Team } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -121,10 +122,19 @@ export default async function TournamentPage({
       }),
   );
 
-  const champion = tournament.winnerTeamId ? teamMap.get(tournament.winnerTeamId) : null;
+  // An organiser-declared champion wins; otherwise a decided final names its
+  // own winner, so a finished cup does not hide the trophy until someone
+  // remembers to declare it.
+  const championId = tournament.winnerTeamId ?? finalWinnerId(matchList);
+  const champion = championId ? (teamMap.get(championId) ?? null) : null;
+  // A played final ends the cup even if the status row has not caught up yet.
+  // Keeping the badge and the registration gate on the same derived value stops
+  // the page from saying "Live" while the join action refuses the form.
+  const complete = tournamentIsComplete(matchList, tournament.format);
+  const shownStatus = tournament.status === "live" && complete ? "done" : tournament.status;
   // A completed cup stays public for its results and album, but must not keep
   // an entry point to a form the server would reject anyway.
-  const registrationOpen = tournament.status === "live";
+  const registrationOpen = shownStatus === "live";
   const assigned = roster.filter((p) => p.teamId).length;
   const goldenBoot = groupTopScorers(stats.scorers)[0] ?? [];
   // Awards only make sense after a result; otherwise every team ties on zero.
@@ -160,7 +170,7 @@ export default async function TournamentPage({
         />
         <div className="relative p-5 sm:p-8">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Stamp tone={statusTone(tournament.status)}>{statusLabel(tournament.status)}</Stamp>
+            <Stamp tone={statusTone(shownStatus)}>{statusLabel(shownStatus)}</Stamp>
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--pitch)]">
               {formatLabel(tournament.format)}
             </span>
@@ -402,8 +412,16 @@ export default async function TournamentPage({
           title="Squads"
           eyebrow="Players"
           action={
-            <span className="text-xs tabular-nums text-[var(--ink-3)]">
-              {assigned}/{roster.length} assigned
+            <span className="flex items-center gap-3 text-xs tabular-nums text-[var(--ink-3)]">
+              <span>
+                {assigned}/{roster.length} assigned
+              </span>
+              <Link
+                href={`/players?tournament=${tournament.id}`}
+                className="font-semibold text-[var(--pitch)] hover:underline"
+              >
+                Search this cup&apos;s players →
+              </Link>
             </span>
           }
         />

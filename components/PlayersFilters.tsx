@@ -27,7 +27,7 @@ export function PlayersFilters({
 }: {
   tournaments: FilterTournament[];
   query: string;
-  scope?: string;
+  scope: string;
 }) {
   // Open by default once a competition is chosen, otherwise the active filter
   // would be invisible behind a closed toggle.
@@ -79,7 +79,9 @@ export function PlayersFilters({
           aria-label="Filter by competition"
           wrapperClassName="sm:max-w-xs"
         >
-          <option value="">All competitions</option>
+          <option value="" disabled>
+            Choose a cup
+          </option>
           {tournaments.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -88,10 +90,10 @@ export function PlayersFilters({
         </Select>
         {scope ? (
           <Link
-            href={query ? `/players?q=${encodeURIComponent(query)}` : "/players"}
+            href="/players"
             className="rounded-lg px-2 py-2.5 text-sm font-medium text-[var(--ink-3)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
           >
-            Clear filter
+            Choose a different cup
           </Link>
         ) : null}
       </div>

@@ -45,6 +45,21 @@ export function formatDate(value: string | Date | null | undefined) {
   });
 }
 
+/**
+ * Day/month pieces for the compact date block in listings. Split out from
+ * `formatDate` so a row can show "12 / DEC" without re-parsing the value or
+ * re-introducing the UTC-midnight bug for date-only tournament dates.
+ */
+export function formatDateBadge(value: string | Date | null | undefined) {
+  if (!value) return null;
+  const d = parseDateValue(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return {
+    day: d.toLocaleDateString("en-GB", { day: "numeric" }),
+    month: d.toLocaleDateString("en-GB", { month: "short" }).toUpperCase(),
+  };
+}
+
 export function formatDateTime(value: string | Date | null | undefined) {
   if (!value) return "TBC";
   const d = parseDateValue(value);

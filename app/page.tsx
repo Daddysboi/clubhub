@@ -12,11 +12,13 @@ import {
 } from "@/lib/db/queries";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { HomeSchedule } from "@/components/HomeSchedule";
 import { MatchCard } from "@/components/MatchCard";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamCrest } from "@/components/TeamCrest";
 import { formatDate, formatNaira, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
+import { effectiveTournamentStatus, tournamentIsComplete } from "@/lib/tournament-status";
 import type { CommunityEvent, Team, Tournament } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +66,27 @@ export default async function HomePage() {
   const [allTournaments, allEvents] = await Promise.all([listTournaments(), listEvents()]);
   const visibleTournaments = allTournaments.filter((t) => t.status !== "draft");
   const visibleEvents = allEvents.filter((e) => e.status !== "draft");
-  const featured = pickFeatured(visibleTournaments, visibleEvents);
+
+  // A cup whose final has been played is finished even if its stored status
+  // still says "live" — derive the shown status from the fixtures so the hero
+  // and the schedule never offer registration for a cup that is over.
+  const liveMatchLists = await Promise.all(
+    visibleTournaments
+      .filter((t) => t.status === "live")
+      .map(async (t) => ({
+        id: t.id,
+        matches: await getTournamentMatches(t.id),
+      })),
+  );
+  const matchesByTournament = new Map(liveMatchLists.map(({ id, matches }) => [id, matches]));
+  const displayTournaments = visibleTournaments.map((tournament) => {
+    const matches = matchesByTournament.get(tournament.id);
+    if (!matches) return tournament;
+    const status = effectiveTournamentStatus(tournament, matches);
+    return status === tournament.status ? tournament : { ...tournament, status };
+  });
+
+  const featured = pickFeatured(displayTournaments, visibleEvents);
 
   if (!featured) {
     return (
@@ -110,8 +132,14 @@ export default async function HomePage() {
   const liveMatches = matchList.filter((m) => m.status === "live");
   const leader = standings[0];
   const leaderInPlay = Boolean(leader && leader.played > 0);
+  // `featuredTournament` already carries the derived status; checking the
+  // fixtures again keeps the hero honest if the two ever drift apart.
+  const featuredTournamentComplete = featuredTournament
+    ? tournamentIsComplete(matchList, featuredTournament.format)
+    : false;
   const featuredLive =
-    featuredTournament?.status === "live" || featuredEvent?.status === "live";
+    (featuredTournament?.status === "live" && !featuredTournamentComplete) ||
+    featuredEvent?.status === "live";
   const eventRegistrationOpen =
     featuredEvent?.status === "live" &&
     !eventFull &&
@@ -121,7 +149,11 @@ export default async function HomePage() {
   const featuredDescription = featuredTournament?.description ?? featuredEvent!.description;
   const featuredVenue = featuredTournament?.venue ?? featuredEvent!.venue;
   const featuredDate = featuredTournament?.startDate ?? featuredEvent!.startsAt;
-  const featuredStatus = featuredTournament?.status ?? featuredEvent!.status;
+  const featuredStatus = featuredTournament
+    ? featuredTournamentComplete
+      ? "done"
+      : featuredTournament.status
+    : featuredEvent!.status;
   const heroImage = eventPhotos[0]?.url ?? "/steptodown.com830993.jpg";
 
   // Tournament memories deep-link into the album; event photos open the event
@@ -130,13 +162,6 @@ export default async function HomePage() {
   const photoHref = featuredTournament
     ? `/tournaments/${featuredTournament.slug}#memories`
     : `/events/${featuredEvent!.slug}`;
-
-  const otherTournaments = featuredTournament
-    ? visibleTournaments.filter((t) => t.id !== featuredTournament.id)
-    : visibleTournaments;
-  const otherEvents = featuredEvent
-    ? visibleEvents.filter((e) => e.id !== featuredEvent.id)
-    : visibleEvents;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
@@ -212,7 +237,7 @@ export default async function HomePage() {
                   <Button block>View event</Button>
                 </Link>
                 {eventRegistrationOpen ? (
-                  <Link href={`/events/${featuredEvent!.slug}`} className="block">
+                  <Link href={`/events/${featuredEvent!.slug}#register`} className="block">
                     <Button block variant="secondary">Register</Button>
                   </Link>
                 ) : (
@@ -237,6 +262,8 @@ export default async function HomePage() {
           </div>
         ) : null}
       </section>
+
+      <HomeSchedule tournaments={displayTournaments} events={visibleEvents} />
 
       {featuredTournament ? (
         <>
@@ -365,56 +392,6 @@ export default async function HomePage() {
                 <span className="absolute inset-x-2 bottom-2 line-clamp-1 text-xs font-semibold text-white">
                   {photo.caption ?? (featuredTournament ? "Match day" : "Event photo")}
                 </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {otherTournaments.length > 0 ? (
-        <section className="mt-12">
-          <SectionHeading title="Cups" eyebrow="Tournaments" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {otherTournaments.map((t) => (
-              <Link key={t.id} href={`/tournaments/${t.slug}`}>
-                <Card className="h-full p-5 transition hover:border-[var(--pitch)]/50">
-                  <Stamp tone={statusTone(t.status)}>{statusLabel(t.status)}</Stamp>
-                  <h3 className="mt-3 font-bold text-[var(--ink)]">{t.name}</h3>
-                  <p className="mt-1 text-xs text-[var(--ink-3)]">
-                    {t.venue ? `${t.venue} · ` : ""}
-                    {t.startDate ? formatDate(t.startDate) : "Date TBC"}
-                  </p>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {otherEvents.length > 0 ? (
-        <section className="mt-12">
-          <SectionHeading title="Events" eyebrow="Gatherings" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {otherEvents.map((event) => (
-              <Link key={event.id} href={`/events/${event.slug}`}>
-                <Card className="h-full p-5 transition hover:border-[var(--pitch)]/50">
-                  <div className="flex items-center justify-between gap-2">
-                    <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
-                    <span className="text-sm font-semibold text-[var(--pitch)]">
-                      from {formatNaira(event.price)}
-                    </span>
-                  </div>
-                  <h3 className="mt-3 font-bold text-[var(--ink)]">{event.name}</h3>
-                  <p className="mt-1 text-xs text-[var(--ink-3)]">
-                    {event.venue ? `${event.venue} · ` : ""}
-                    {event.startsAt ? formatDate(event.startsAt) : "Date TBC"}
-                  </p>
-                  {event.description ? (
-                    <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[var(--ink-2)]">
-                      {event.description}
-                    </p>
-                  ) : null}
-                </Card>
               </Link>
             ))}
           </div>
