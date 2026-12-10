@@ -38,7 +38,7 @@ describe("join hub", () => {
 
   it("gives the event registration section a stable anchor", () => {
     expect(source("app/events/[slug]/page.tsx")).toContain(
-      'id="register" className="scroll-mt-24"',
+      'id="register" className="scroll-mt-32"',
     );
   });
 });

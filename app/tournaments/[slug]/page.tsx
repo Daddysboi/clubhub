@@ -17,6 +17,7 @@ import { MatchRail } from "@/components/MatchRail";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamCrest } from "@/components/TeamCrest";
 import { PlayerRow } from "@/components/PlayerRow";
+import { BackLink } from "@/components/BackLink";
 import { ScorerBoard } from "@/components/ScorerBoard";
 import { MemoryGallery, type GalleryPhoto } from "@/components/MemoryGallery";
 import { formatDateTime } from "@/lib/format";
@@ -152,12 +153,7 @@ export default async function TournamentPage({
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-6 sm:pt-7">
-      <Link
-        href="/tournaments"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ink-3)] transition hover:text-[var(--pitch)]"
-      >
-        <span aria-hidden>←</span> All cups
-      </Link>
+      <BackLink fallbackHref="/tournaments" />
 
       <header className="relative mt-4 overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--surface)]/70">
         <div

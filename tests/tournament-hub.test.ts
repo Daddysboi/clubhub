@@ -51,6 +51,11 @@ describe("public tournament hub", () => {
     expect(source).not.toContain("MicroStat");
     expect(source).not.toContain("label=\"CS\"");
   });
+
+  it("uses a history back button instead of a fixed list link", () => {
+    expect(source).toContain('<BackLink fallbackHref="/tournaments" />');
+    expect(source).not.toContain("←</span> All cups");
+  });
 });
 
 describe("league table", () => {

@@ -166,6 +166,11 @@ describe("event storage contract", () => {
     expect(page).not.toContain("Pay first, then upload your transfer receipt");
     expect(page).toContain('query.preview === "success"');
     expect(page).toContain("<EventRegistrationSuccess eventName={event.name} showAction={false} />");
+    expect(page).toContain('<BackLink fallbackHref="/events" />');
+    expect(page).not.toContain("← All events");
+    expect(page).toContain('photos[0]?.url ?? "/event-hero-1920.jpg"');
+    expect(page).toContain('<a href="#register" className={buttonVariants()}>');
+    expect(source("components/events/EventPhotoGallery.tsx")).toContain('id="photos"');
   });
 
   it("lets an admin publish photos to a public bucket", () => {

@@ -4,14 +4,12 @@ import { AdminLogin } from "@/components/AdminLogin";
 import { SignOutButton } from "@/components/SignOutButton";
 import { AdminCreate } from "@/components/admin/AdminCreate";
 import { AdminTabs } from "@/components/admin/AdminTabs";
-import { AdminAllPlayers } from "@/components/admin/AdminAllPlayers";
 import { AdminEvents } from "@/components/admin/AdminEvents";
 import {
   listTournaments,
   getTournamentTeams,
   getTournamentMatches,
   getPlayersForTournament,
-  listAllPlayersForAdmin,
   listEventsWithCounts,
 } from "@/lib/db/queries";
 import { EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
@@ -35,9 +33,6 @@ export default async function AdminPage({
   }
 
   const tournaments = await listTournaments();
-  // Includes players with no competition and players in no squad, which no
-  // tournament-scoped query returns.
-  const allPlayers = await listAllPlayersForAdmin();
   const events = await listEventsWithCounts();
   const stats = await Promise.all(
     tournaments.map(async (t) => {
@@ -81,13 +76,6 @@ export default async function AdminPage({
                 )}
               </section>
             ),
-          },
-          {
-            id: "players",
-            label: "Players",
-            hint: "Every registration",
-            badge: allPlayers.length,
-            content: <AdminAllPlayers players={allPlayers} />,
           },
           {
             id: "events",

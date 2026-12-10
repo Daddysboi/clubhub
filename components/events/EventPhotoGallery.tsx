@@ -8,7 +8,7 @@ export function EventPhotoGallery({ photos, eventName }: { photos: EventPhoto[];
   if (photos.length === 0) return null;
 
   return (
-    <section className="mt-10">
+    <section id="photos" className="mt-9 scroll-mt-32">
       <SectionHeading
         title="Photos"
         eyebrow="From the event"

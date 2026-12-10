@@ -447,41 +447,6 @@ export async function getPlayersForTournament(tournamentId: string) {
     .orderBy(asc(players.fullName));
 }
 
-/**
- * Every player the organiser can act on, across all competitions.
- *
- * Left join on the squad and a left join to the tournament, so two groups that
- * are otherwise invisible to admin still appear: players who signed up without
- * choosing a competition (`tournament_id is null`), and players registered to a
- * competition but never placed in a squad. An inner join on either side would
- * drop both groups, leaving no way to delete them from anywhere.
- *
- * Admin-only by construction: this selects `phone`, which the public roster
- * query deliberately never does.
- */
-export async function listAllPlayersForAdmin() {
-  return db
-    .select({
-      id: players.id,
-      fullName: players.fullName,
-      nickname: players.nickname,
-      phone: players.phone,
-      position: players.position,
-      photoUrl: players.photoUrl,
-      createdAt: players.createdAt,
-      tournamentId: players.tournamentId,
-      tournamentName: tournaments.name,
-      teamId: teamPlayers.teamId,
-      teamName: teams.name,
-      teamColor: teams.color,
-    })
-    .from(players)
-    .leftJoin(teamPlayers, eq(teamPlayers.playerId, players.id))
-    .leftJoin(teams, eq(teams.id, teamPlayers.teamId))
-    .leftJoin(tournaments, eq(tournaments.id, players.tournamentId))
-    .orderBy(desc(players.createdAt));
-}
-
 // ---------------- match events & statistics ----------------
 
 export async function getMatchEvents(matchId: string) {

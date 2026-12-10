@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Image from "next/image";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eventTicketCount, getEventBySlug, getEventPhotos } from "@/lib/db/queries";
@@ -7,8 +7,10 @@ import {
   EventRegistrationForm,
   EventRegistrationSuccess,
 } from "@/components/events/EventRegistrationForm";
+import { BackLink } from "@/components/BackLink";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
-import { formatDateTime, isPast } from "@/lib/format";
+import { buttonVariants } from "@/lib/button-variants";
+import { formatDate, formatDateTime, formatNaira, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
 
 export const dynamic = "force-dynamic";
@@ -54,28 +56,116 @@ export default async function EventPage({
   else if (pastDeadline) closedMessage = "The registration deadline has passed.";
   else if (full) closedMessage = "This event is fully booked.";
 
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <Link href="/events" className="text-sm text-[var(--ink-3)] hover:text-[var(--ink)]">
-        ← All events
-      </Link>
+  // Banner first, like a cup page: the event's own first photo when the
+  // organiser has uploaded one, otherwise the shared party image.
+  const bannerImage = photos[0]?.url ?? "/event-hero-1920.jpg";
+  const nav = [
+    { id: "details", label: "Details" },
+    { id: "register", label: "Register" },
+    ...(photos.length > 0 ? [{ id: "photos", label: "Photos" }] : []),
+  ];
 
-      <header className="mt-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--ink)]">{event.name}</h1>
-          <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-6 sm:pt-7">
+      <BackLink fallbackHref="/events" />
+
+      <header className="relative mt-4 overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--surface)]/70">
+        <Image
+          src={bannerImage}
+          alt=""
+          aria-hidden
+          fill
+          priority
+          sizes="100vw"
+          className="pointer-events-none object-cover object-center opacity-70 brightness-[0.78] saturate-[0.9] select-none"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/88 to-transparent"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--pitch)] via-[var(--info)] to-[var(--trophy)]"
+        />
+        <div className="relative p-5 sm:p-8">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Stamp tone={statusTone(event.status)}>{statusLabel(event.status)}</Stamp>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--info)]">
+              Event
+            </span>
+            {event.featured ? <Stamp tone="trophy">Featured</Stamp> : null}
+          </div>
+
+          <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-tight text-[var(--ink)] sm:text-5xl">
+            {event.name}
+          </h1>
+          <p className="mt-3 text-sm font-medium text-[var(--ink-2)] sm:text-base">
+            {formatDateTime(event.startsAt)}
+            {event.venue ? ` · ${event.venue}` : ""}
+          </p>
+          {event.description ? (
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-base">
+              {event.description}
+            </p>
+          ) : null}
+
+          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--rule)] sm:grid-cols-4">
+            <EventStatTile
+              label="Starts"
+              value={event.startsAt ? formatDate(event.startsAt) : "—"}
+            />
+            <EventStatTile label="Venue" value={event.venue ?? "—"} />
+            <EventStatTile label="Minimum" value={`from ${formatNaira(event.price)}`} />
+            <EventStatTile
+              label="Places left"
+              value={remaining === null ? "No limit" : String(remaining)}
+            />
+          </dl>
+
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            {registrationOpen ? (
+              <a href="#register" className={buttonVariants()}>
+                Register
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className={`${buttonVariants({ variant: "secondary" })} opacity-50`}
+              >
+                Registration closed
+              </span>
+            )}
+            <a href="#details" className={buttonVariants({ variant: "secondary" })}>
+              How to pay
+            </a>
+            {photos.length > 0 ? (
+              <a href="#photos" className={buttonVariants({ variant: "secondary" })}>
+                Photos ({photos.length})
+              </a>
+            ) : null}
+          </div>
         </div>
-        <p className="mt-2 text-[var(--ink-2)]">
-          {formatDateTime(event.startsAt)}
-          {event.venue ? ` · ${event.venue}` : ""}
-        </p>
-        {event.description ? (
-          <p className="mt-3 max-w-2xl leading-relaxed text-[var(--ink-2)]">{event.description}</p>
-        ) : null}
       </header>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-2 lg:items-start">
-        <Card className="p-6">
+      <nav aria-label="On this page" className="sticky top-14 z-30 mt-5 lg:top-16">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[var(--rule)] bg-[var(--surface-a85)] p-1 backdrop-blur">
+          {nav.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              className="whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold text-[var(--ink-3)] transition hover:bg-[var(--sunken)] hover:text-[var(--pitch)]"
+            >
+              {item.label}
+            </a>
+          ))}
+        </div>
+      </nav>
+
+      <EventPhotoGallery photos={photos} eventName={event.name} />
+
+      <div className="mt-9 grid gap-5 lg:grid-cols-2 lg:items-start">
+        <section id="details" className="scroll-mt-32">
+          <Card className="p-6">
           <SectionHeading title="How to pay" eyebrow="Bank transfer" />
           <dl className="grid gap-px overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--rule)] sm:grid-cols-2">
             <PaymentTile label="Bank" value={event.bankName ?? "Not set"} />
@@ -92,9 +182,10 @@ export default async function EventPage({
               {remaining} {remaining === 1 ? "place" : "places"} remaining
             </p>
           ) : null}
-        </Card>
+          </Card>
+        </section>
 
-        <div id="register" className="scroll-mt-24">
+        <div id="register" className="scroll-mt-32">
           {previewSuccess ? (
             <EventRegistrationSuccess eventName={event.name} showAction={false} />
           ) : registrationOpen ? (
@@ -108,8 +199,17 @@ export default async function EventPage({
           )}
         </div>
       </div>
+    </div>
+  );
+}
 
-      <EventPhotoGallery photos={photos} eventName={event.name} />
+function EventStatTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="bg-[var(--surface)] px-4 py-3">
+      <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-3)]">
+        {label}
+      </dt>
+      <dd className="mt-1 truncate text-lg font-black tabular-nums text-[var(--ink)]">{value}</dd>
     </div>
   );
 }

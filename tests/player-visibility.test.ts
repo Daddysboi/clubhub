@@ -4,13 +4,12 @@ import { readFileSync } from "node:fs";
 /**
  * Player visibility contract.
  *
- * Two rules pull in opposite directions and both are load-bearing:
- *
  *   1. The public roster must only list players who are actually in a squad.
  *      `/join` is open, so a left join published every name anyone typed.
- *   2. The admin directory must list every player, including those in no squad
- *      and those in no competition at all — otherwise there is no screen
- *      anywhere to delete them from.
+ *   2. Players are managed only inside a tournament: there is no global
+ *      players directory in Admin. The per-tournament admin screen lists that
+ *      cup's players (including unassigned ones, via a left join on the squad
+ *      table) so the organiser can edit, assign, or delete them there.
  *
  * Asserted at the source level, like the tournament delete contract, because
  * `queries.ts` is `server-only` and needs a live database to import.
@@ -19,7 +18,7 @@ import { readFileSync } from "node:fs";
 const queries = readFileSync("lib/db/queries.ts", "utf8");
 const playerActions = readFileSync("app/actions/players.ts", "utf8");
 const adminPage = readFileSync("app/admin/page.tsx", "utf8");
-const allPlayers = readFileSync("components/admin/AdminAllPlayers.tsx", "utf8");
+const tournamentAdminPage = readFileSync("app/admin/tournaments/[id]/page.tsx", "utf8");
 const signupForm = readFileSync("components/SignupForm.tsx", "utf8");
 const playersPage = readFileSync("app/players/page.tsx", "utf8");
 
@@ -45,33 +44,24 @@ describe("public roster excludes players outside a squad", () => {
   }
 });
 
-describe("admin player directory is complete", () => {
-  it("lists every player across all competitions", () => {
-    expect(fnBody("listAllPlayersForAdmin")).toMatch(/\.from\(players\)/);
+describe("players are managed only inside a tournament", () => {
+  it("has no global players tab or directory on the Admin dashboard", () => {
+    expect(adminPage).not.toContain('id: "players"');
+    expect(adminPage).not.toContain("AdminAllPlayers");
+    expect(adminPage).not.toContain("listAllPlayersForAdmin");
+    expect(queries).not.toContain("export async function listAllPlayersForAdmin");
   });
 
-  it("keeps players with no squad", () => {
-    // Left join, or these players vanish from the only screen that can delete
-    // them.
-    expect(fnBody("listAllPlayersForAdmin")).toMatch(/\.leftJoin\(teamPlayers/);
+  it("keeps the roster query for one tournament, unassigned players included", () => {
+    // Left join on the squad, or players registered to the cup but not yet
+    // placed in a team would vanish from the only screen that manages them.
+    expect(fnBody("getPlayersForTournament")).toMatch(/\.leftJoin\(teamPlayers/);
+    expect(fnBody("getPlayersForTournament")).toMatch(/\.where\(eq\(players\.tournamentId/);
   });
 
-  it("keeps players with no competition", () => {
-    expect(fnBody("listAllPlayersForAdmin")).toMatch(/\.leftJoin\(tournaments/);
-  });
-
-  it("does select phone, since admin is trusted", () => {
-    expect(fnBody("listAllPlayersForAdmin")).toMatch(/\bphone:/);
-  });
-
-  it("labels the groups a player can be missing from", () => {
-    expect(allPlayers).toMatch(/Unassigned/);
-    expect(allPlayers).toMatch(/No competition/);
-  });
-
-  it("is mounted on the admin panel", () => {
-    expect(adminPage).toMatch(/<AdminAllPlayers/);
-    expect(adminPage).toMatch(/listAllPlayersForAdmin/);
+  it("mounts player management on the per-tournament admin screen", () => {
+    expect(tournamentAdminPage).toMatch(/<AdminPlayers/);
+    expect(tournamentAdminPage).toMatch(/getPlayersForTournament\(tournament\.id\)/);
   });
 });
 

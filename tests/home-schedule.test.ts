@@ -18,10 +18,10 @@ describe("home cup and event listing", () => {
   const schedule = source("components/HomeSchedule.tsx");
 
   it("lists both cups and events through one schedule, below the hero", () => {
-    expect(home).toContain(
-      "<HomeSchedule tournaments={displayTournaments} events={visibleEvents} />",
-    );
-    expect(home).toMatch(/<\/section>\s*<HomeSchedule tournaments=/);
+    expect(home).toContain("tournaments={displayTournaments}");
+    expect(home).toContain("events={visibleEvents}");
+    expect(home).toContain("summaries={scheduleSummaries}");
+    expect(home).toMatch(/<\/section>\s*<HomeSchedule\s+tournaments=/);
   });
 
   it("no longer splits the archive into separate card grids", () => {
@@ -49,5 +49,20 @@ describe("home cup and event listing", () => {
   it("uses a party image for a featured event, never the tournament pitch photo", () => {
     expect(home).toContain('? (eventPhotos[0]?.url ?? "/event-hero-1920.jpg")');
     expect(home).toContain(': "/steptodown.com830993.jpg";');
+  });
+
+  it("teases each card with a description glimpse, data tiles, champion/table and photos", () => {
+    expect(schedule).toContain("summary: snippet(tournament.description)");
+    expect(schedule).toContain("summary: snippet(event.description)");
+    expect(schedule).toContain("line-clamp-3");
+    expect(schedule).toContain("summary?.championName");
+    expect(schedule).toContain("summary?.table");
+    expect(schedule).toContain("summary?.tiles");
+    expect(schedule).toContain("photos.slice(1, 4)");
+    expect(home).toContain("memories.slice(0, 4).map((m) => m.url)");
+    expect(home).toContain("photos.slice(0, 4).map((p) => p.url)");
+    expect(home).toContain("getPlayersForTournament(tournament.id)");
+    expect(home).toContain("finalWinnerId(matches)");
+    expect(home).toContain(".slice(0, 3)");
   });
 });

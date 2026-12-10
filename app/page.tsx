@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   eventTicketCount,
   getEventPhotos,
+  getPlayersForTournament,
   getStandings,
   getTournamentMatches,
   getTournamentMemories,
@@ -12,13 +13,17 @@ import {
 } from "@/lib/db/queries";
 import { Card, EmptyState, SectionHeading, Stamp } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { HomeSchedule } from "@/components/HomeSchedule";
+import { HomeSchedule, type ScheduleSummary } from "@/components/HomeSchedule";
 import { MatchCard } from "@/components/MatchCard";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamCrest } from "@/components/TeamCrest";
-import { formatDate, formatNaira, isPast } from "@/lib/format";
+import { formatDate, formatDateTime, formatNaira, isPast } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/tones";
-import { effectiveTournamentStatus, tournamentIsComplete } from "@/lib/tournament-status";
+import {
+  effectiveTournamentStatus,
+  finalWinnerId,
+  tournamentIsComplete,
+} from "@/lib/tournament-status";
 import type { CommunityEvent, Team, Tournament } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +90,69 @@ export default async function HomePage() {
     const status = effectiveTournamentStatus(tournament, matches);
     return status === tournament.status ? tournament : { ...tournament, status };
   });
+
+  // Richer card data per schedule item: a few photos plus the handful of
+  // facts (teams/players/played, champion, mini table for cups; starts,
+  // minimum, places left for events) that make someone want to click through.
+  const scheduleEntries = await Promise.all([
+    ...displayTournaments.map(async (tournament) => {
+      const [teams, players, matches, standings, memories] = await Promise.all([
+        getTournamentTeams(tournament.id),
+        getPlayersForTournament(tournament.id),
+        getTournamentMatches(tournament.id),
+        getStandings(tournament.id),
+        getTournamentMemories(tournament.id),
+      ]);
+      const teamNameById = new Map(teams.map((team) => [team.id, team.name]));
+      const championId = tournament.winnerTeamId ?? finalWinnerId(matches);
+      const championName = championId ? (teamNameById.get(championId) ?? null) : null;
+      const finishedCount = matches.filter((m) => m.status === "finished").length;
+      const fixtureLabel = (m: (typeof matches)[number]) =>
+        `${teamNameById.get(m.homeTeamId) ?? "?"} vs ${teamNameById.get(m.awayTeamId) ?? "?"}`;
+      const nextFixture = matches
+        .filter((m) => m.status === "scheduled" && m.scheduledAt)
+        .sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime())[0];
+      const lastFinished = [...matches].reverse().find((m) => m.status === "finished");
+      const note = nextFixture
+        ? `Next match: ${fixtureLabel(nextFixture)} · ${formatDateTime(nextFixture.scheduledAt!)}`
+        : lastFinished
+          ? `Final result: ${fixtureLabel(lastFinished)} ${lastFinished.homeScore ?? "-"}–${lastFinished.awayScore ?? "-"}`
+          : null;
+      const summary: ScheduleSummary = {
+        photos: memories.slice(0, 4).map((m) => m.url),
+        tiles: [
+          { label: "Teams", value: String(teams.length) },
+          { label: "Players", value: String(players.length) },
+          { label: "Played", value: `${finishedCount}/${matches.length}` },
+        ],
+        championName,
+        note: championName ? null : note,
+        table: standings
+          .slice(0, 3)
+          .map((row) => ({ team: row.team.name, played: row.played, points: row.points })),
+      };
+      return [tournament.id, summary] as const;
+    }),
+    ...visibleEvents.map(async (event) => {
+      const [photos, taken] = await Promise.all([
+        getEventPhotos(event.id),
+        eventTicketCount(event.id),
+      ]);
+      const remaining = event.capacity === null ? null : Math.max(0, event.capacity - taken);
+      const summary: ScheduleSummary = {
+        photos: photos.slice(0, 4).map((p) => p.url),
+        tiles: [
+          { label: "Starts", value: event.startsAt ? formatDate(event.startsAt) : "—" },
+          { label: "Minimum", value: `from ${formatNaira(event.price)}` },
+          { label: "Places left", value: remaining === null ? "No limit" : String(remaining) },
+        ],
+        note: event.bankName ? `Bank transfer · ${event.bankName}` : null,
+        table: [],
+      };
+      return [event.id, summary] as const;
+    }),
+  ]);
+  const scheduleSummaries: Record<string, ScheduleSummary> = Object.fromEntries(scheduleEntries);
 
   const featured = pickFeatured(displayTournaments, visibleEvents);
 
@@ -267,7 +335,11 @@ export default async function HomePage() {
         ) : null}
       </section>
 
-      <HomeSchedule tournaments={displayTournaments} events={visibleEvents} />
+      <HomeSchedule
+        tournaments={displayTournaments}
+        events={visibleEvents}
+        summaries={scheduleSummaries}
+      />
 
       {featuredTournament ? (
         <>
